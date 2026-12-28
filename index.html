@@ -85,7 +85,7 @@
 
 <section id="duvar" class="ekran" hidden>
   <header><button class="duz" data-git="liste">Geri</button><h1>Duvarım</h1><button class="duz" id="fotoSil">Düz duvar</button><label class="duz">Fotoğraf<input type="file" accept="image/*" id="dosyaDuvar"></label></header>
-  <div id="sahne" class="alan"><div id="duz"></div><img id="duvarImg" alt="Duvar" hidden><div id="asili"></div><button id="arti" aria-label="Duvara tablo ekle">+</button><svg id="olcuSvg"><polygon></polygon></svg></div>
+  <div id="sahne" class="alan"><div id="duz"></div><img id="duvarImg" alt="Duvar" hidden><div id="asili"></div><button id="isikYon" class="oto" aria-label="Işık yönü" hidden><span></span></button><button id="arti" aria-label="Duvara tablo ekle">+</button><svg id="olcuSvg"><polygon></polygon></svg></div>
   <div id="olcuPanel" hidden>
     <p id="kosele">Yuvarlakları duvarın dört köşesine koy. Duvarın tamamı görünmüyorsa kapı ya da pencere gibi ölçüsünü bildiğin bir şeyi işaretle.</p>
     <div class="ikili"><label class="satir">En (cm)<input id="duvarEn" inputmode="decimal" autocomplete="off"></label><label class="satir">Boy (cm)<input id="duvarBoy" inputmode="decimal" autocomplete="off"></label></div>
@@ -109,6 +109,7 @@
 <div id="bildirim" role="status" hidden></div>
 <script src="usdz.js"></script>
 <script src="app.js"></script>
+<script src="isik.js"></script>
 <script src="coklu.js"></script>
 </body>
 </html>

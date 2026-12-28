@@ -1,6 +1,6 @@
 // Önce internet, olmazsa kayıtlı kopya: güncelleme hemen gelir, internetsiz de açılır.
 const DEPO = 'tablo-dene';
-const KABUK = ['./', 'index.html', 'stil.css', 'app.js', 'usdz.js', 'coklu.js', 'manifest.webmanifest', 'ikon-180.png', 'tablolar/liste.json'];
+const KABUK = ['./', 'index.html', 'stil.css', 'app.js', 'usdz.js', 'coklu.js', 'isik.js', 'manifest.webmanifest', 'ikon-180.png', 'tablolar/liste.json'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(DEPO).then(c => c.addAll(KABUK))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

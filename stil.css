@@ -69,7 +69,7 @@ polygon{fill:rgba(23,97,77,.14);stroke:var(--vurgu);stroke-width:2}
 .tablo{position:relative;flex:none;box-shadow:0 1px 2px rgba(0,0,0,.4),0 7px 14px rgba(20,30,27,.3)}
 .tablo>*{position:absolute;pointer-events:none}.tablo>canvas{left:0;top:0;width:100%;height:100%}
 .tablo img{display:block;width:100%;height:100%;-webkit-user-drag:none}
-.tablo>i{box-shadow:inset 0 var(--g) var(--g) calc(var(--g)*-.55) rgba(0,0,0,.6),inset 0 0 calc(var(--g)*.7) rgba(0,0,0,.4)}
+.tablo>i{box-shadow:inset calc(var(--g)*var(--sx,0)) calc(var(--g)*var(--sy,1)) var(--g) calc(var(--g)*-.55) rgba(0,0,0,.6),inset 0 0 calc(var(--g)*.7) rgba(0,0,0,.4)}
 .tablo>.pasKenar{outline:1px solid rgba(0,0,0,.12)}
 #cerceveler{display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:2px 16px 8px}
 #cerceveler button{flex:none;flex-direction:column;width:84px;padding:8px 2px;gap:6px;font-size:13px;font-weight:500;background:var(--yuzey);border:1px solid var(--cizgi)}
@@ -96,3 +96,7 @@ polygon{fill:rgba(23,97,77,.14);stroke:var(--vurgu);stroke-width:2}
 .sec[aria-pressed=true]{border-color:var(--vurgu);box-shadow:inset 0 0 0 2px var(--vurgu)}
 .dugme{font-weight:600;border-radius:10px;min-height:50px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 #secici footer>*{flex:1 1 auto;padding:0 10px}
+.fotoda .secili>.tablo{animation:solar 1.8s forwards}@keyframes solar{60%{outline-color:#ffd23d}to{outline-color:transparent}}
+#isikYon{position:absolute;left:14px;bottom:14px;width:58px;height:58px;min-height:0;padding:0;border-radius:29px;background:rgba(20,28,25,.55);border:1.5px solid rgba(255,255,255,.8);z-index:4;touch-action:none;display:flex;align-items:center;justify-content:center}
+#isikYon[hidden]{display:none}#isikYon::before{content:"";position:absolute;width:5px;height:5px;border-radius:3px;background:rgba(255,255,255,.65)}
+#isikYon span{width:18px;height:18px;border-radius:9px;background:#ffd23d;box-shadow:0 0 8px #ffd23d;pointer-events:none}#isikYon.oto span{background:#fff;box-shadow:0 0 8px rgba(255,255,255,.8)}

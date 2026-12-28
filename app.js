@@ -141,8 +141,8 @@ function tablo3d(t, U) {                    // gerçek kalınlıklı tablo; merk
   const e = document.createElement('div'), k = kenar(t), W = (t.en + 2 * k) * U, H = (t.boy + 2 * k) * U, d = derin(t) * U;
   e.className = 'cisim';
   const yuz = (g, y, donus, stil) => { const x = document.createElement('div'); x.className = 'yuz'; x.style.cssText = `width:${g}px;height:${y}px;margin:${-y / 2}px 0 0 ${-g / 2}px;transform:${donus};${stil}`; e.append(x); return x; };
-  yuz(W, H, 'none', `box-shadow:0 ${d * .15}px ${d * .5}px rgba(0,0,0,.45),0 ${d * .75}px ${d * 1.7}px rgba(0,0,0,.4)`);
-  const yan = (g, y, donus, ters, yer, koyu) => yuz(g, y, `${donus} ${ters}`, `background:linear-gradient(rgba(0,0,0,${koyu}),rgba(0,0,0,${koyu})),` + (kenar(t) ? zemin(t) : `url(${t.resim}) ${yer}/${W}px ${H}px`));
+  yuz(W, H, 'none', `box-shadow:0 ${d * .15}px ${d * .5}px rgba(0,0,0,.45),0 ${d * .75}px ${d * 1.7}px rgba(0,0,0,.4);background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),${kenar(t) ? zemin(t) : `url(${t.resim}) 0 0/100% 100%`}`);   // dolu arka: yüzlerin birleştiği yerden duvar sızmaz
+  const yan = (g, y, donus, ters, yer, koyu) => yuz(g, y, `${donus} ${ters}`, `background:linear-gradient(rgba(0,0,0,var(--k,${koyu})),rgba(0,0,0,var(--k,${koyu}))),` + (kenar(t) ? zemin(t) : `url(${t.resim}) ${yer}/${W}px ${H}px`));
   yan(W, d, `translate3d(0,${-H / 2}px,${d / 2}px) rotateX(90deg)`, 'scaleY(-1)', 'left top', .05);
   yan(W, d, `translate3d(0,${H / 2}px,${d / 2}px) rotateX(-90deg)`, 'scaleY(-1)', 'left bottom', .5);
   yan(d, H, `translate3d(${-W / 2}px,0,${d / 2}px) rotateY(-90deg)`, 'scaleX(-1)', 'left top', .22);
@@ -397,7 +397,8 @@ $('paylas').onclick = async () => {
 
 /* ---------- Duvar ---------- */
 // en, boy: işaretlenen alanın cm ölçüsü; kose: fotoğraftaki dört köşe (0-1); parca: duvarın tamamı değil, kapı gibi bir şey işaretli
-const bosDuvar = () => ({ foto: null, g: 0, y: 0, en: 350, boy: 260, kose: null, parca: false, olculu: false, asili: [] });
+const bosDuvar = () => ({ foto: null, g: 0, y: 0, en: 350, boy: 260, kose: null, parca: false, olculu: false, isik: null, asili: [] });
+let yenileler = [];                         // fotoğrafta her tablonun ışığını tazeleyen işlevler (isik.js)
 const TAM = () => [[0, 0], [1, 0], [1, 1], [0, 1]];
 let S = null, olcuT = null, eski = null;    // S: ekran yerleşimi ve izdüşüm
 $('dosyaDuvar').onchange = async e => {
@@ -405,7 +406,7 @@ $('dosyaDuvar').onchange = async e => {
   try {
     const c = await kucult(d, 2000), eskiEn = D.en, eskiBoy = D.boy;
     olcuKapat();
-    Object.assign(D, { foto: c.toDataURL('image/jpeg', .85), g: c.width, y: c.height, kose: TAM(), en: 300, boy: 300 * c.height / c.width, parca: false, olculu: false });
+    Object.assign(D, { foto: c.toDataURL('image/jpeg', .85), g: c.width, y: c.height, kose: TAM(), en: 300, boy: 300 * c.height / c.width, parca: false, olculu: false, isik: null });
     D.asili.forEach((a, i) => { a.x = 150 + i * 20; a.y = D.boy * .4; });
     duvarCiz(); duvarKaydet(); olcuAc([[.12, .15], [.88, .15], [.88, .85], [.12, .85]], eskiEn, eskiBoy);
   } catch { bildir('Bu fotoğraf açılamadı. Başka bir fotoğraf dene.'); }
@@ -435,19 +436,22 @@ function duvarCiz() {
   D.asili = D.asili.filter(a => tabloBul(a.id)); secili = Math.max(0, Math.min(secili, D.asili.length - 1));
   const m = [M[0] / U, M[3] / U, 0, M[6] / U, M[1] / U, M[4] / U, 0, M[7] / U, Z[0] / U, Z[1] / U, 0, Z[2] / U, M[2], M[5], 1000, M[8]];
   $('asili').style.transform = `matrix3d(${m.map(v => v.toFixed(12)).join(',')})`;
+  const ortam = ortamAl(() => { if (!surukleniyor && !$('duvar').hidden && !olcuT) duvarCiz(); }); yenileler = [];
+  $('asili').classList.toggle('fotoda', !!D.foto);
   $('asili').replaceChildren(...D.asili.map((a, i) => {
     const el = tablo3d(tabloBul(a.id), U), koy = () => el.style.transform = `translate3d(${a.x * U}px,${a.y * U}px,0)`; koy();
+    const isik = ortam && isikla(el, tabloBul(a.id), a, U); if (isik) yenileler[i] = isik;
     if (i === secili && D.asili.length > 1) el.classList.add('secili');
     surukle(el, $('sahne'), () => { if (secili !== i) { secili = i; [...$('asili').children].forEach((x, j) => x.classList.toggle('secili', j === i)); seritCiz(); } notYaz(); return ekrana(a.x, a.y); },
       (x, y) => {
         [a.x, a.y] = duvara(sinirla(x, S.sx, S.sx + S.g), sinirla(y, S.sy, S.sy + S.y));
         if (!D.parca && Math.abs(a.x - D.en / 2) < 3) a.x = D.en / 2;   // ortaya yaklaşınca tam ortaya oturur
-        koy(); notYaz();
+        koy(); isik && isik(); notYaz();
       }, duvarKaydet);
     return el;
   }));
   $('kaldir').disabled = !D.asili.length; $('duvarAr').disabled = !D.asili.length; $('fotoSil').hidden = !D.foto;
-  notYaz(); seritCiz();
+  isikDugme(); notYaz(); seritCiz();
 }
 function notYaz() {
   const a = D.asili[secili], n = $('duvarNot');
@@ -474,7 +478,7 @@ $('kaldir').onclick = () => { D.asili.splice(secili, 1); duvarCiz(); duvarKaydet
 $('fotoSil').onclick = () => { const a = D.asili; D = { ...bosDuvar(), asili: a }; a.forEach((q, i) => { q.x = D.en / 2 + i * 20; q.y = D.boy * .42; }); duvarCiz(); duvarKaydet(); };
 
 /* Duvar ölçüsü: fotoğrafta dört köşe, düz duvarda yalnızca en ve boy */
-const ALT = ['araclar', 'duvarNot', 'serit', 'arti'];
+const ALT = ['araclar', 'duvarNot', 'serit', 'arti', 'isikYon'];
 function olcuCiz() {
   const n = D.kose.map(q => [S.sx + q[0] * S.g, S.sy + q[1] * S.y]);
   n.forEach((q, i) => { olcuT[i].style.left = q[0] + 'px'; olcuT[i].style.top = q[1] + 'px'; });
