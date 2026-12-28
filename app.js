@@ -104,18 +104,18 @@ function golgeDoku(g, y, pay, d) {          // tablonun duvara düşen gölgesi 
   }
   return c.toDataURL('image/png');
 }
-function resimDoku(t, img, enCok = 1600) {                // çerçevenin resmin üstüne düşen iç gölgesi
+function resimDoku(t, img, enCok = 2048) {                // çerçevenin resmin üstüne düşen iç gölgesi
   if (!img?.complete || !img.naturalWidth) return t.resim;
   const o = Math.min(1, enCok / Math.max(img.naturalWidth, img.naturalHeight)), sade = t.cerceve === 'yok' || MODEL[t.cerceve].yuzen;
   if (sade && o === 1) return t.resim;
   const c = tuval(Math.round(img.naturalWidth * o), Math.round(img.naturalHeight * o)), x = c.getContext('2d'), W = c.width, H = c.height, s = derin(t) * (pas(t) ? .12 : .75) * W / t.en;
   x.drawImage(img, 0, 0, W, H);
-  if (sade) return c.toDataURL('image/jpeg', .88);
+  if (sade) return c.toDataURL('image/jpeg', .93);
   for (const [x0, y0, x1, y1, a] of [[0, 0, 0, s, .55], [0, 0, s * .7, 0, .34], [W, 0, W - s * .7, 0, .28], [0, H, 0, H - s * .35, .2]]) {
     const g = x.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(.4, `rgba(0,0,0,${a * .35})`); g.addColorStop(1, 'rgba(0,0,0,0)');
     x.fillStyle = g; x.fillRect(0, 0, W, H);
   }
-  return c.toDataURL('image/jpeg', .9);
+  return c.toDataURL('image/jpeg', .93);
 }
 
 /* ---------- Ekranda tablo ---------- */
@@ -208,9 +208,21 @@ function listeCiz() {
 /* ---------- Tablo ekleme: köşe seçme ve düzeltme ---------- */
 let K = null;
 $('dosyaTablo').onchange = e => { const d = e.target.files[0]; e.target.value = ''; if (d) resimdenEkle(d); };
+// Mağaza ekranındaki düz renkli kutu ve düğmeleri (beden, renk, "Sepete ekle") tablo sayma
+function doluKutu(c, kutular) {
+  if (kutular.length < 2) return kutular;
+  const N = 24, t = tuval(N, N), x = t.getContext('2d', { willReadFrequently: true });
+  const dolu = kutular.filter(r => {
+    const k = dortKose(r), X = k.map(p => p[0] * c.width), Y = k.map(p => p[1] * c.height), x0 = Math.min(...X), y0 = Math.min(...Y), g = Math.max(...X) - x0, y = Math.max(...Y) - y0;
+    x.drawImage(c, x0 + g * .08, y0 + y * .08, g * .84, y * .84, 0, 0, N, N);
+    const P = x.getImageData(0, 0, N, N).data, say = new Map(); for (let i = 0; i < P.length; i += 4) { const a = (P[i] >> 4) * 256 + (P[i + 1] >> 4) * 16 + (P[i + 2] >> 4); say.set(a, (say.get(a) || 0) + 1); }
+    return Math.max(...say.values()) < N * N * .85;
+  });
+  return dolu.length ? dolu : kutular;
+}
 async function resimdenEkle(blob, bilgi) {
   try {
-    const c = await kucult(blob, 2400), kutular = cokluBul(c);
+    const c = await kucult(blob, 3200), kutular = doluKutu(c, cokluBul(c));
     if (kutular.length > 1) cokluAc(c, kutular); else await tekEkle(c, bilgi, kutular[0]);
   } catch { bildir('Bu resim açılamadı. Başka bir resim dene.'); }
 }
@@ -273,20 +285,47 @@ function kareden(p) {                       // birim kareyi dörtgene taşıyan 
   return [b[0] - a[0] + G * b[0], e[0] - a[0] + H * e[0], a[0], b[1] - a[1] + G * b[1], e[1] - a[1] + H * e[1], a[1], G, H, 1];
 }
 const disbukey = p => p.every((q, i) => { const r = p[(i + 1) % 4], s = p[(i + 2) % 4]; return (r[0] - q[0]) * (s[1] - r[1]) - (r[1] - q[1]) * (s[0] - r[0]) > 0; });
-function duzelt(c, p, enCok = 1600) {                     // dörtgeni dikdörtgene açar (perspektif düzeltme)
+const kubik = f => [f * (-.5 + f * (1 - .5 * f)), 1 + f * f * (1.5 * f - 2.5), f * (.5 + f * (2 - 1.5 * f)), f * f * (.5 * f - .5)];
+// Küçük kesilen resmi büyütüp kenarlarını toplar. Yeni ayrıntı uydurmaz; hale olmasın diye sonuç çevredeki tonların dışına çıkmaz.
+function netlestir(c, hedef = 1800) {
+  const o = Math.min(2, hedef / Math.max(c.width, c.height)); if (o < 1.15) return c;
+  const W = Math.round(c.width * o), H = Math.round(c.height * o), t = tuval(W, H), x = t.getContext('2d', { willReadFrequently: true });
+  x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, W, H);
+  const im = x.getImageData(0, 0, W, H), P = im.data, n = W * H, L = new Float32Array(n), Y = new Float32Array(n), B = new Float32Array(n), R = 2;
+  for (let i = 0; i < n; i++) L[i] = .299 * P[i * 4] + .587 * P[i * 4 + 1] + .114 * P[i * 4 + 2];
+  const K = [.4, .24, .06];
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const q = j * W + i; let v = K[0] * L[q]; for (let k = 1; k <= R; k++) v += K[k] * (L[q - Math.min(k, i)] + L[q + Math.min(k, W - 1 - i)]); Y[q] = v; }
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const q = j * W + i; let v = K[0] * Y[q]; for (let k = 1; k <= R; k++) v += K[k] * (Y[q - Math.min(k, j) * W] + Y[q + Math.min(k, H - 1 - j) * W]); B[q] = v; }
+  for (let j = R; j < H - R; j++) for (let i = R; i < W - R; i++) {
+    const q = j * W + i; let f = L[q] - B[q]; const m = Math.abs(f); if (m < .6) continue;            // düz alanın kumu büyütülmez
+    let en = 255, ust = 0; for (let b = -R; b <= R; b += R) for (let a = -R; a <= R; a += R) { const v = L[q + b * W + a]; if (v < en) en = v; if (v > ust) ust = v; }
+    f = Math.min(ust + 3, Math.max(en - 3, L[q] + f * 2.2 * Math.min(1, (m - .6) / 2))) - L[q];
+    for (let r = 0; r < 3; r++) P[q * 4 + r] += f;
+  }
+  x.putImageData(im, 0, 0); return t;
+}
+function duzelt(c, p, enCok = 2000) {                     // dörtgeni dikdörtgene açar (perspektif düzeltme)
   const [a, b, d, e] = p, uz = (m, n) => Math.hypot(m[0] - n[0], m[1] - n[1]);
   let g = (uz(a, b) + uz(e, d)) / 2, y = (uz(a, e) + uz(b, d)) / 2;
   if (g < 20 || y < 20 || !disbukey(p)) return null;
   const o = Math.min(1, enCok / Math.max(g, y)); g = Math.round(g * o); y = Math.round(y * o);
-  const [A, B, , C, E, , G, H] = kareden(p);
+  const ck = document.createElement('canvas');
+  if (o === 1 && Math.max(Math.abs(a[1] - b[1]), Math.abs(d[1] - e[1]), Math.abs(a[0] - e[0]), Math.abs(b[0] - d[0])) < 1.5) {   // zaten düz: pikselleri olduğu gibi kes
+    const X = Math.round((a[0] + e[0]) / 2), Y = Math.round((a[1] + b[1]) / 2); ck.width = Math.min(g, c.width - X); ck.height = Math.min(y, c.height - Y);
+    ck.getContext('2d', { willReadFrequently: true }).drawImage(c, -X, -Y); return ck;
+  }
+  const [A, B, , C, E, , G, H] = kareden(p), keskin = o > .7;
   const W = c.width, HH = c.height, S = c.getContext('2d').getImageData(0, 0, W, HH).data;
-  const ck = document.createElement('canvas'); ck.width = g; ck.height = y;
+  ck.width = g; ck.height = y;
   const cx = ck.getContext('2d'), im = cx.createImageData(g, y), O = im.data;
   for (let j = 0, q = 0; j < y; j++) for (let i = 0; i < g; i++, q += 4) {
     const u = (i + .5) / g, v = (j + .5) / y, w = G * u + H * v + 1;
     const X = sinirla((A * u + B * v + a[0]) / w - .5, 0, W - 1.001), Y = sinirla((C * u + E * v + a[1]) / w - .5, 0, HH - 1.001);
     const xi = X | 0, yi = Y | 0, fx = X - xi, fy = Y - yi, n = (yi * W + xi) * 4, m = n + W * 4;
-    for (let r = 0; r < 3; r++) O[q + r] = (S[n + r] * (1 - fx) + S[n + 4 + r] * fx) * (1 - fy) + (S[m + r] * (1 - fx) + S[m + 4 + r] * fx) * fy;
+    if (keskin && xi > 0 && yi > 0 && xi < W - 2 && yi < HH - 2) {   // kübik örnekleme: iki doğrusal kadar yumuşatmaz
+      const kx = kubik(fx), ky = kubik(fy);
+      for (let r = 0; r < 3; r++) { let t = 0; for (let k = 0; k < 4; k++) { const z = n + (k - 1) * W * 4 + r; t += ky[k] * (kx[0] * S[z - 4] + kx[1] * S[z] + kx[2] * S[z + 4] + kx[3] * S[z + 8]); } O[q + r] = t; }
+    } else for (let r = 0; r < 3; r++) O[q + r] = (S[n + r] * (1 - fx) + S[n + 4 + r] * fx) * (1 - fy) + (S[m + r] * (1 - fx) + S[m + 4 + r] * fx) * fy;
     O[q + 3] = 255;
   }
   cx.putImageData(im, 0, 0);
@@ -547,7 +586,8 @@ const olcuBul = m => { const r = /(?<![\d.,])(\d{2,3}(?:[.,]\d)?)\s*(?:cm)?\s*[x
 const adKisalt = m => (m || '').split(/\s[|–]\s|\s-\s(?=[^-]*$)/)[0].replace(/\s+/g, ' ').trim().replace(/^(.{0,38}\S)(\s.*)?$/, '$1').slice(0, 40).trim();
 let linkBilgi = null, linkNo = 0;
 $('linkAc').onclick = () => { $('linkUrl').value = ''; $('adaylar').replaceChildren(); linkBilgi = null; linkDurum(''); git('link'); };
-const linkDurum = m => { $('linkDurum').textContent = m; };
+const linkDurum = (m, ss) => { $('linkDurum').textContent = m; $('ssSec').hidden = !ss; };
+$('dosyaSs').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) resimdenEkle(f, linkBilgi); };
 $('yapistir').onclick = async () => {
   try {
     for (const o of await navigator.clipboard.read()) {
@@ -579,7 +619,7 @@ async function linkGetir() {
   } catch { if (no === linkNo) engelli(); }
   finally { clearTimeout(sure); }
 }
-const engelli = () => linkDurum((linkBilgi?.en ? `Ölçüyü linkten aldım: ${yazi(linkBilgi.en)} × ${yazi(linkBilgi.boy)} cm. ` : '') + 'Bu mağaza resmi otomatik vermiyor. Mağaza sayfasında tablonun resmine basılı tut, "Kopyala"ya dokun, buraya dönüp "Yapıştır"a dokun.');
+const engelli = () => linkDurum((linkBilgi?.en ? `Ölçüyü linkten aldım: ${yazi(linkBilgi.en)} × ${yazi(linkBilgi.boy)} cm. ` : '') + 'Bu mağaza resmi vermiyor, ekran görüntüsüyle ekleyelim. Mağazada tablonun resmine dokunup tam ekran aç, parmaklarınla ekrana sığacak kadar büyüt ve ekran görüntüsü al. Sonra aşağıdan onu seç.', true);
 async function adaySec(r) {
   linkDurum('Resim alınıyor.');
   try { const y = await fetch(araResim(r, 1800)); if (!y.ok) throw 0; const b = await y.blob(); linkDurum(''); await resimdenEkle(b, linkBilgi); } catch { engelli(); }

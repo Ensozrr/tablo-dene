@@ -122,6 +122,20 @@ async function olcuOku(c, r, alt = 0) {     // alt 0: tablonun üstüne, 1: alt�
   return null;
 }
 
+// Kenarda sayfanın zemininden kalan ince, düz renkli çizgiyi bulur. Kalın düz kenar posterin kendi boşluğudur, ona dokunmaz.
+function inceKenar(t) {
+  const N = 400, c = tuval(N, N), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(t, 0, 0, N, N);
+  const P = x.getImageData(0, 0, N, N).data, enCok = 14;
+  const kes = [0, 1, 2, 3].map(kn => {      // üst, sağ, alt, sol
+    const sira = i => { const o = [0, 0, 0], v = []; for (let s = 20; s < N - 20; s += 3) { const [X, Y] = kn === 0 ? [s, i] : kn === 1 ? [N - 1 - i, s] : kn === 2 ? [s, N - 1 - i] : [i, s], q = (Y * N + X) * 4; v.push([P[q], P[q + 1], P[q + 2]]); for (let r = 0; r < 3; r++) o[r] += P[q + r]; } return { o: o.map(a => a / v.length), v }; };
+    const ilk = sira(1).o, benzer = i => { const { v } = sira(i); return v.filter(p => Math.max(...p.map((a, r) => Math.abs(a - ilk[r]))) < 40).length / v.length; };
+    if (benzer(1) < .9) return 0;
+    let i = 2; while (i <= enCok && benzer(i) > .12) i++;
+    return i > enCok ? 0 : (i + 1) / N;
+  });
+  const [u, g, a, l] = kes; if (!(u || g || a || l)) return null;
+  return [[l, u], [1 - g, u], [1 - g, 1 - a], [l, 1 - a]];
+}
 // Çıkarılan resmin kenarında asıl duvardan ince, eğik bir şerit kalmışsa sınırı bulur (birim karede dört köşe ya da null).
 // Yalnızca eğik şerit kırpılır: posterin kendi çizdiği düz kenarlık resme paraleldir ve korunur.
 function seritBul(t) {
@@ -160,12 +174,11 @@ function ogeYap(c, dis, ic) {
   }
   if (o.pay && Math.min(...o.orta) > 205) { o.ic = dis; o.pay = 0; }   // beyaz kenar çerçeve değil, posterin kendi boşluğudur
   const kes = p => duzelt(c, p.map(q => [q[0] * c.width, q[1] * c.height])); let t = kes(o.ic); if (!t && !ic) { o.ic = dis; o.pay = 0; t = kes(dis); } if (!t) return null;
-  const sr = !ic && seritBul(t);
-  if (sr) {                                 // şeridi köşelere yansıtıp yeniden kes
+  for (let n = 0, sr; !ic && n < 3 && (sr = (!n && seritBul(t)) || inceKenar(t)); n++) {                                 // şeridi köşelere yansıtıp yeniden kes
     const M = kareden(o.ic.map(q => [q[0] * c.width, q[1] * c.height])), yeni = sr.map(([u, v]) => { const w = M[6] * u + M[7] * v + 1; return [(M[0] * u + M[1] * v + M[2]) / w / c.width, (M[3] * u + M[4] * v + M[5]) / w / c.height]; }), y = kes(yeni);
-    if (y) { if (!o.pay) o.dis = dis = yeni; o.ic = yeni; t = y; }
+    if (!y) break; if (!o.pay) o.dis = dis = yeni; o.ic = yeni; t = y;
   }
-  o.resim = t.toDataURL('image/jpeg', .9); o.oran = uz(dis, 1, 2) / uz(dis, 0, 1);
+  o.resim = netlestir(t).toDataURL('image/jpeg', .94); o.oran = uz(dis, 1, 2) / uz(dis, 0, 1);
   o.kutu = [Math.min(...dis.map(q => q[0])), Math.min(...dis.map(q => q[1])), Math.max(...dis.map(q => q[0])), Math.max(...dis.map(q => q[1]))];
   return o;
 }
@@ -235,11 +248,20 @@ function ogeOlcu(o) {
 }
 /* Tek tablo: kendiliğinden çıkarılır ve doğrudan eklenir */
 let kaynak = null;                          // son eklenen tablonun asıl resmi, kırpmayı düzeltmek için
+// Dörtgenin üst ya da alt kenarı, tam ekran açılmış resmin siyah/beyaz zeminle sınırı mı? (hemen dışındaki satır baştan başa düz)
+function zeminde(c, d) {
+  const x = c.getContext('2d');
+  return [[Math.min(d[0][1], d[1][1]), -1], [Math.max(d[2][1], d[3][1]), 1]].some(([v, yon]) => {
+    const y = Math.round(v * c.height + yon * c.height * .008); if (y < 0 || y >= c.height) return false;
+    const P = x.getImageData(0, y, c.width, 1).data; let en = 255, cok = 0; for (let i = 1; i < P.length; i += 4) { if (P[i] < en) en = P[i]; if (P[i] > cok) cok = P[i]; }
+    return cok - en < 10;
+  });
+}
 async function tekEkle(c, bilgi, kutu) {
   const ara = dortgenAra(c); let aday = ara;
   if (kutu && (kutu[2] - kutu[0]) * (kutu[3] - kutu[1]) > .025) {   // iki yöntem aynı tabloyu gösteriyorsa eğimi de bilen, yoksa duvardaki kutu
     const m = e => (ara[0][e] + ara[1][e] + ara[2][e] + ara[3][e]) / 4, al = ara && ara.reduce((t, a, i) => t + a[0] * ara[(i + 1) % 4][1] - ara[(i + 1) % 4][0] * a[1], 0) / 2;
-    if (!ara || m(0) < kutu[0] || m(0) > kutu[2] || m(1) < kutu[1] || m(1) > kutu[3] || al < .7 * (kutu[2] - kutu[0]) * (kutu[3] - kutu[1])) aday = dortKose(kutu);
+    if (!ara || m(0) < kutu[0] || m(0) > kutu[2] || m(1) < kutu[1] || m(1) > kutu[3] || al < .7 * (kutu[2] - kutu[0]) * (kutu[3] - kutu[1]) || (al > 1.06 * (kutu[2] - kutu[0]) * (kutu[3] - kutu[1]) && zeminde(c, ara))) aday = dortKose(kutu);
   }
   const o = (aday && ogeYap(c, aday)) || ogeYap(c, dortgenBul(c) || otoKose(c)) || ogeYap(c, dortKose([0, 0, 1, 1]));
   olcuYerlestir(o, bilgi?.en ? bilgi : null);
