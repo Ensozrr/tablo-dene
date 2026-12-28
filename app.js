@@ -104,14 +104,14 @@ function golgeDoku(g, y, pay, d) {          // tablonun duvara düşen gölgesi 
   }
   return c.toDataURL('image/png');
 }
-function resimDoku(t, img, enCok = 2048) {                // çerçevenin resmin üstüne düşen iç gölgesi
+function resimDoku(t, img, enCok = 2400) {                // çerçevenin resmin üstüne düşen iç gölgesi
   if (!img?.complete || !img.naturalWidth) return t.resim;
   const o = Math.min(1, enCok / Math.max(img.naturalWidth, img.naturalHeight)), sade = t.cerceve === 'yok' || MODEL[t.cerceve].yuzen;
   if (sade && o === 1) return t.resim;
   const c = tuval(Math.round(img.naturalWidth * o), Math.round(img.naturalHeight * o)), x = c.getContext('2d'), W = c.width, H = c.height, s = derin(t) * (pas(t) ? .12 : .75) * W / t.en;
   x.drawImage(img, 0, 0, W, H);
   if (sade) return c.toDataURL('image/jpeg', .93);
-  for (const [x0, y0, x1, y1, a] of [[0, 0, 0, s, .55], [0, 0, s * .7, 0, .34], [W, 0, W - s * .7, 0, .28], [0, H, 0, H - s * .35, .2]]) {
+  for (const [x0, y0, x1, y1, a] of [[0, 0, 0, s, .36], [0, 0, s * .7, 0, .22], [W, 0, W - s * .7, 0, .18], [0, H, 0, H - s * .35, .2]]) {
     const g = x.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(.4, `rgba(0,0,0,${a * .35})`); g.addColorStop(1, 'rgba(0,0,0,0)');
     x.fillStyle = g; x.fillRect(0, 0, W, H);
   }
@@ -172,13 +172,13 @@ function tablo3d(t, U) {                    // gerçek kalınlıklı tablo; merk
 }
 const sigdir = (t, g, y) => { const k = 2 * kenar(t); return Math.min(g / (t.en + k), y / (t.boy + k)); };
 // Sürükleme: tasi(x, y) alan içi koordinat alır
-let surukleniyor = false;
+let surukleniyor = false, kisma = false;    // kisma: iki parmak ekranda; bütün parmaklar kalkana dek sürükleme durur
 function surukle(el, alan, basla, tasi, bitti) {
   el.addEventListener('pointerdown', e => {
     if (e.isPrimary === false) return;
     e.preventDefault(); el.setPointerCapture(e.pointerId); surukleniyor = true;
     const r = alan.getBoundingClientRect(), b = basla(e), dx = e.clientX - r.left - b.x, dy = e.clientY - r.top - b.y;
-    const oynat = m => { if (m.pointerId === e.pointerId) tasi(m.clientX - r.left - dx, m.clientY - r.top - dy); };
+    const oynat = m => { if (m.pointerId === e.pointerId && !kisma) tasi(m.clientX - r.left - dx, m.clientY - r.top - dy); };
     const son = m => { if (m.pointerId !== e.pointerId) return; surukleniyor = false; el.removeEventListener('pointermove', oynat); el.removeEventListener('pointerup', son); el.removeEventListener('pointercancel', son); bitti && bitti(); };
     el.addEventListener('pointermove', oynat); el.addEventListener('pointerup', son); el.addEventListener('pointercancel', son);
   });
@@ -287,8 +287,8 @@ function kareden(p) {                       // birim kareyi dörtgene taşıyan 
 const disbukey = p => p.every((q, i) => { const r = p[(i + 1) % 4], s = p[(i + 2) % 4]; return (r[0] - q[0]) * (s[1] - r[1]) - (r[1] - q[1]) * (s[0] - r[0]) > 0; });
 const kubik = f => [f * (-.5 + f * (1 - .5 * f)), 1 + f * f * (1.5 * f - 2.5), f * (.5 + f * (2 - 1.5 * f)), f * f * (.5 * f - .5)];
 // Küçük kesilen resmi büyütüp kenarlarını toplar. Yeni ayrıntı uydurmaz; hale olmasın diye sonuç çevredeki tonların dışına çıkmaz.
-function netlestir(c, hedef = 1800) {
-  const o = Math.min(2, hedef / Math.max(c.width, c.height)); if (o < 1.15) return c;
+function netlestir(c, hedef = 2400) {
+  const o = Math.min(2.2, hedef / Math.max(c.width, c.height)); if (o < 1.15) return c;
   const W = Math.round(c.width * o), H = Math.round(c.height * o), t = tuval(W, H), x = t.getContext('2d', { willReadFrequently: true });
   x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, W, H);
   const im = x.getImageData(0, 0, W, H), P = im.data, n = W * H, L = new Float32Array(n), Y = new Float32Array(n), B = new Float32Array(n), R = 2;
@@ -445,7 +445,7 @@ function arAc(yap) {
   const a = document.createElement('a');
   if (!a.relList.supports('ar')) return bildir("Kamerada görme yalnızca iPhone ve iPad'de çalışır. Burada duvar ekranını kullan.");
   const url = URL.createObjectURL(yap());
-  a.rel = 'ar'; a.download = 'tablo.usdz'; a.href = url + '#allowsContentScaling=0';   // ölçü sabit: parmakla büyümez
+  a.rel = 'ar'; a.download = 'tablo.usdz'; a.href = url;   // tek parmak taşır, iki parmak boyutlandırır (iPhone'un kendi hareketi); kilitlenirse boyut bırakınca geri zıplar
   a.append(new Image()); a.style.display = 'none'; document.body.append(a); a.click();
   setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 60000);
 }
@@ -489,6 +489,31 @@ const duvara = (X, Y) => {                  // ekran noktası -> duvarda cm
   return [(c * e - b * f) / q, (a * f - c * d) / q];
 };
 const tabloBul = id => tablolar.find(t => t.id === id);
+// Duvarda iki parmak: seçili tabloyu ortasından büyütür, küçültür. İkinci parmak tablonun dışına da değebilir.
+{
+  const alan = $('sahne'), parmak = new Map(); let k = null;
+  const ara = () => { const [a, b] = [...parmak.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  alan.addEventListener('pointerdown', e => {
+    if (e.isPrimary) { parmak.clear(); kisma = false; k = null; }
+    if (olcuT || e.target.closest('button')) return;
+    parmak.set(e.pointerId, [e.clientX, e.clientY]);
+    const a = D.asili[secili], t = a && tabloBul(a.id); if (parmak.size !== 2 || !t) return;
+    try { alan.setPointerCapture(e.pointerId); } catch { }
+    kisma = true; k = { a, t, d: Math.max(30, ara()), en: t.en, boy: t.boy, o: 1, el: $('asili').children[secili] };
+  }, true);
+  alan.addEventListener('pointermove', e => {
+    if (!parmak.has(e.pointerId)) return; parmak.set(e.pointerId, [e.clientX, e.clientY]); if (!k) return;
+    k.o = sinirla(ara() / k.d, Math.max(10 / k.en, 10 / k.boy), Math.min(300 / k.en, 300 / k.boy));
+    k.el.style.transform = `translate3d(${k.a.x * S.U}px,${k.a.y * S.U}px,0) scale(${k.o})`;
+    $('duvarNot').textContent = `Yeni ölçü: ${yazi(Math.round(k.en * k.o))} × ${yazi(Math.round(k.boy * k.o))} cm`;
+  });
+  const kalk = e => {
+    if (!parmak.delete(e.pointerId)) return;
+    if (k) { const { t, en, boy, o } = k; k = null; if (Math.abs(o - 1) > .01) { t.en = Math.round(en * o); t.boy = Math.round(boy * t.en / en * 10) / 10; tabloKaydet(t); } }
+    if (!parmak.size && kisma) { kisma = false; requestAnimationFrame(duvarCiz); }   // sürüklenen öğe parmak üstündeyken yenilenmez
+  };
+  alan.addEventListener('pointerup', kalk); alan.addEventListener('pointercancel', kalk);
+}
 function duvarCiz() {
   yerlesim();
   const { M, Z, U } = S, im = $('duvarImg'); im.hidden = !D.foto;

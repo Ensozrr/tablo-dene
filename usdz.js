@@ -94,8 +94,9 @@
         token inputs:wrapS = "${sar}"
         token inputs:wrapT = "${sar}"${ek}
       }`;
+    if (o.isik) parca.push(doku('Isik', o.doku, 'Uv', 'sRGB', 'clamp', `\n        float4 inputs:scale = (${o.isik}, ${o.isik}, ${o.isik}, 1)\n        float3 outputs:rgb`));   // loş odada resim kararmasın diye çok hafif kendi ışığı
     if (o.doku) parca.push(oku('Uv', 'st'), doku('Doku', o.doku, 'Uv', 'sRGB', o.tekrar ? 'repeat' : 'clamp', '\n        float3 outputs:rgb' + (o.saydam ? '\n        float outputs:a' : '')));
-    if (o.normal) parca.push(oku('Uv1', o.normalUv || 'st1'), doku('Kabartma', o.normal, 'Uv1', 'raw', 'repeat', '\n        float4 inputs:scale = (2, 2, 2, 1)\n        float4 inputs:bias = (-1, -1, -1, 0)\n        float3 outputs:rgb'));
+    if (o.normal) parca.push(oku('Uv1', o.normalUv || 'st1'), doku('Kabartma', o.normal, 'Uv1', 'raw', 'repeat', `\n        float4 inputs:scale = (2, 2, 2, 1)\n        float4 inputs:bias = (-1, -1, -1, 0)\n        float3 outputs:rgb`));
     return `
     def Material "${ad}"
     {
@@ -104,13 +105,14 @@
       {
         uniform token info:id = "UsdPreviewSurface"
         color3f inputs:diffuseColor${o.doku && !o.saydam ? `.connect = <${yol}/Doku.outputs:rgb>` : ` = ${vek(o.renk)}`}${o.saydam ? `
-        float inputs:opacity.connect = <${yol}/Doku.outputs:a>` : ''}${o.normal ? `
+        float inputs:opacity.connect = <${yol}/Doku.outputs:a>` : ''}${o.isik ? `
+        color3f inputs:emissiveColor.connect = <${yol}/Isik.outputs:rgb>` : ''}${o.normal ? `
         normal3f inputs:normal.connect = <${yol}/Kabartma.outputs:rgb>` : ''}
         float inputs:roughness = ${f(o.puruz)}
         float inputs:metallic = ${f(o.metal || 0)}
         float inputs:ior = ${f(o.ior || 1.5)}${o.cam ? `
-        float inputs:clearcoat = 1
-        float inputs:clearcoatRoughness = 0.02` : ''}
+        float inputs:clearcoat = 0.3
+        float inputs:clearcoatRoughness = 0.04` : ''}
         token outputs:surface
       }${parca.join('')}
     }`;
@@ -143,7 +145,7 @@
       yuzEkle(y, [[-w, -h, z], [w, -h, z], [w, h, z], [-w, h, z]], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
       mesh.push(meshYaz('Resim' + no, c.yuzen ? kanvasMesh(w, h, d * .9) : y, 'ResimMat' + no, cevir));
     } else mesh.push(meshYaz('Resim' + no, kanvasMesh(w, h, d), 'ResimMat' + no, cevir));
-    mat.push(malzeme('ResimMat' + no, { doku: `resim${no}.jpg`, normal: (!c.kesit || c.yuzen) && 'kumas.jpg', puruz: t.cam ? .05 : c.kesit && !c.yuzen ? .6 : .8, cam: t.cam }));
+    mat.push(malzeme('ResimMat' + no, { doku: `resim${no}.jpg`, normal: (!c.kesit || c.yuzen) && 'kumas.jpg', isik: .14, puruz: t.cam ? .45 : c.kesit && !c.yuzen ? .6 : .8, cam: t.cam }));
     });
     return `#usda 1.0
 (

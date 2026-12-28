@@ -330,5 +330,5 @@ function duvaraEkle(id) {                   // duvarın ortasına en yakın boş
 $('duvarAr').onclick = () => {
   if (!D.asili.length) return bildir('Önce duvara tablo as.');
   const img = [...$('asili').children].map(e => e.querySelector('.ic img')), n = D.asili.length;
-  arAc(() => arDosya(D.asili.map((a, i) => ({ t: tabloBul(a.id), img: img[i], x: a.x, y: -a.y })), n > 9 ? 640 : n > 3 ? 1024 : 1600));
+  arAc(() => arDosya(D.asili.map((a, i) => ({ t: tabloBul(a.id), img: img[i], x: a.x, y: -a.y })), n > 9 ? 640 : n > 3 ? 1280 : n > 1 ? 1800 : 2400));
 };
