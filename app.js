@@ -89,10 +89,13 @@ function golgeDoku(g, y, pay, d) {          // tablonun duvara düşen yumuşak 
   }
   return c.toDataURL('image/png');
 }
-function resimDoku(t, img) {                // çerçevenin resmin üstüne düşen iç gölgesi
-  if (t.cerceve === 'yok' || MODEL[t.cerceve].yuzen || !img?.complete || !img.naturalWidth) return t.resim;
-  const c = tuval(img.naturalWidth, img.naturalHeight), x = c.getContext('2d'), W = c.width, H = c.height, s = derin(t) * (pas(t) ? .12 : .75) * W / t.en;
-  x.drawImage(img, 0, 0);
+function resimDoku(t, img, enCok = 1600) {                // çerçevenin resmin üstüne düşen iç gölgesi
+  if (!img?.complete || !img.naturalWidth) return t.resim;
+  const o = Math.min(1, enCok / Math.max(img.naturalWidth, img.naturalHeight)), sade = t.cerceve === 'yok' || MODEL[t.cerceve].yuzen;
+  if (sade && o === 1) return t.resim;
+  const c = tuval(Math.round(img.naturalWidth * o), Math.round(img.naturalHeight * o)), x = c.getContext('2d'), W = c.width, H = c.height, s = derin(t) * (pas(t) ? .12 : .75) * W / t.en;
+  x.drawImage(img, 0, 0, W, H);
+  if (sade) return c.toDataURL('image/jpeg', .88);
   for (const [x0, y0, x1, y1, a] of [[0, 0, 0, s, .55], [0, 0, s * .7, 0, .34], [W, 0, W - s * .7, 0, .28], [0, H, 0, H - s * .35, .2]]) {
     const g = x.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(.4, `rgba(0,0,0,${a * .35})`); g.addColorStop(1, 'rgba(0,0,0,0)');
     x.fillStyle = g; x.fillRect(0, 0, W, H);
@@ -167,7 +170,8 @@ function git(ad) {
   $('bildirim').hidden = true;
   for (const s of document.querySelectorAll('.ekran')) s.hidden = s.id !== ad;
   if (ad === 'liste') listeCiz();
-  if (ad === 'duvar') { olcuKapat(); duvarCiz(); }
+  if (ad === 'duvar') { olcuKapat(); $('secici').hidden = true; duvarCiz(); }
+  if (ad === 'coklu') cokluCiz();
 }
 document.querySelectorAll('[data-git]').forEach(b => b.onclick = () => git(b.dataset.git));
 
@@ -186,13 +190,15 @@ let K = null;
 $('dosyaTablo').onchange = e => { const d = e.target.files[0]; e.target.value = ''; if (d) resimdenEkle(d); };
 async function resimdenEkle(blob, bilgi) {
   try {
-    const c = await kucult(blob, 2400);
-    K = { c, k: dortgenBul(c) || otoKose(c), bilgi, ic: 0 };
-    ayikla(true);
-    $('kirpImg').src = c.toDataURL('image/jpeg', .85);
-    git('kirp'); kirpCiz(true);
+    const c = await kucult(blob, 2400), kutular = cokluBul(c);
+    if (kutular.length > 1) cokluAc(c, kutular); else await tekEkle(c, bilgi, kutular[0]);
   } catch { bildir('Bu resim açılamadı. Başka bir resim dene.'); }
 }
+function kirpAc(yeni) {
+  K = yeni; ayikYaz();
+  $('kirpImg').src = K.c.toDataURL('image/jpeg', .85); git('kirp'); kirpCiz(true);
+}
+$('kirpGeri').onclick = () => { if (K?.tablo) detayAc(K.tablo); else git(K?.oge === undefined ? 'liste' : 'coklu'); };
 // Dört kenarı da düz çizgiyle desteklenen en büyük dikdörtgeni arar (duvardaki ya da odadaki tablo)
 function dortgenBul(c) {
   const o = Math.min(1, 260 / Math.max(c.width, c.height)), W = Math.max(8, Math.round(c.width * o)), H = Math.max(8, Math.round(c.height * o)), k = tuval(W, H), x = k.getContext('2d');
@@ -215,7 +221,7 @@ function otoKose(c) {                       // düz zeminli ürün resminde tabl
   const N = 200, o = Math.min(1, N / Math.max(c.width, c.height)), k = tuval(Math.max(8, Math.round(c.width * o)), Math.max(8, Math.round(c.height * o)));
   const x = k.getContext('2d'), W = k.width, H = k.height; x.drawImage(c, 0, 0, W, H);
   const p = x.getImageData(0, 0, W, H).data, al = (i, j) => { const q = (j * W + i) * 4; return [p[q], p[q + 1], p[q + 2]]; }, fark = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
-  const ks = [al(1, 1), al(W - 2, 1), al(1, H - 2), al(W - 2, H - 2)], varsay = [[.06, .06], [.94, .06], [.94, .94], [.06, .94]];
+  const ks = [al(1, 1), al(W - 2, 1), al(1, H - 2), al(W - 2, H - 2)], varsay = [[0, 0], [1, 0], [1, 1], [0, 1]];
   if (ks.some(q => fark(q, ks[0]) > 14)) return varsay;
   const sut = Array(W).fill(0), sat = Array(H).fill(0);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (fark(al(i, j), ks[0]) > 28) { sut[i]++; sat[j]++; }
@@ -277,37 +283,28 @@ function cerceveBul(c, p) {
   });
   for (let i = son; i >= ilk; i--) {        // en içtekinden dışa doğru ara
     const y = guc.map(g => { let en = 0, yer = i; for (let j = Math.max(2, i - 3); j <= Math.min(son + 2, i + 3); j++) if (g[j] > en) { en = g[j]; yer = j; } return [en, yer]; });
+    const s = y.map(v => v[0]).sort((p, q) => p - q);
+    if (s[0] > .15 && s[0] <= .55 && s[1] > .72) { const z = y.find(v => v[0] === s[0]); z[0] = .6; z[1] = Math.round(y.filter(v => v !== z).reduce((t, v) => t + v[1], 0) / 3); }   // bir kenarda çerçeveyle aynı renkte desen olabilir
     if (y.every(v => v[0] > .55) && y.reduce((t, v) => t + v[0], 0) > 2.7) return { ust: (y[0][1] + 2) / H, alt: (y[1][1] + 2) / H, sol: (y[2][1] + 2) / W, sag: (y[3][1] + 2) / W };
   }
   return 0;
 }
+function icKose(c, px, b) {                  // çerçeve paylarını resimdeki köşelere çevirir
+  const M = kareden(px), nok = (u, v) => { const w = M[6] * u + M[7] * v + 1; return [(M[0] * u + M[1] * v + M[2]) / w / c.width, (M[3] * u + M[4] * v + M[5]) / w / c.height]; };
+  return [nok(b.sol, b.ust), nok(1 - b.sag, b.ust), nok(1 - b.sag, 1 - b.alt), nok(b.sol, 1 - b.alt)];
+}
 function ayikla(kendi) {
   const px = K.k.map(q => [q[0] * K.c.width, q[1] * K.c.height]), b = cerceveBul(K.c, px);
   if (b) {
-    const M = kareden(px), nok = (u, v) => { const w = M[6] * u + M[7] * v + 1; return [(M[0] * u + M[1] * v + M[2]) / w / K.c.width, (M[3] * u + M[4] * v + M[5]) / w / K.c.height]; };
     K.dis = K.k.map(q => [...q]);
-    [nok(b.sol, b.ust), nok(1 - b.sag, b.ust), nok(1 - b.sag, 1 - b.alt), nok(b.sol, 1 - b.alt)].forEach((q, i) => { K.k[i][0] = q[0]; K.k[i][1] = q[1]; });
+    icKose(K.c, px, b).forEach((q, i) => { K.k[i][0] = q[0]; K.k[i][1] = q[1]; });
     K.ic = kendi && Math.max(b.ust, b.alt, b.sol, b.sag) < .03 ? 0 : 1;   // çok ince pay çerçeve değil, yalnızca sınır düzeltmesidir
   } else if (!kendi) bildir('Çerçeve sınırı bulunamadı. Yuvarlakları elle çerçevenin iç köşelerine koy.');
   ayikYaz();
 }
 function ayikYaz() { $('ayikla').textContent = K.ic ? 'Çerçeveyi geri koy' : 'Çerçeveyi ayıkla'; $('kirpNot').textContent = K.ic ? 'Fotoğraftaki çerçeve ayıklandı. Yuvarlaklar resmin köşelerinde değilse sürükle.' : 'Yuvarlakları tablonun köşelerine sürükle. Fotoğrafta çerçeve varsa "Çerçeveyi ayıkla"ya dokun.'; }
 $('ayikla').onclick = () => { if (K.ic) { K.dis.forEach((q, i) => { K.k[i][0] = q[0]; K.k[i][1] = q[1]; }); K.ic = 0; ayikYaz(); } else ayikla(); kirpCiz(); };
-$('kirpTamam').onclick = async () => {
-  const c = duzelt(K.c, K.k.map(p => [p[0] * K.c.width, p[1] * K.c.height]));
-  if (!c) return bildir('Köşeler birbirine karışmış. Her yuvarlağı kendi köşesine koy.');
-  const oran = c.height / c.width, b = K.bilgi || {};
-  let en = oran > 1 ? 50 : 70, boy = Math.round(en * oran * 10) / 10;
-  if (b.en) { [en, boy] = [b.en, b.boy]; if (Math.abs(Math.log(boy / en / oran)) > Math.abs(Math.log(en / boy / oran))) [en, boy] = [boy, en]; }   // 70x100 / 100x70 yazımı resme göre seçilir
-  if (b.en && K.ic) {                       // sayfadaki ölçü çerçeveyle birliktedir; ayıklanan kısım kadar küçült
-    const uz = (p, i, j) => Math.hypot((p[i][0] - p[j][0]) * K.c.width, (p[i][1] - p[j][1]) * K.c.height), oran2 = (i, j) => uz(K.k, i, j) / uz(K.dis, i, j);
-    en = Math.round(en * (oran2(0, 1) + oran2(3, 2)) * 5) / 10; boy = Math.round(en * oran * 10) / 10;
-  }
-  const t = { id: 'k' + Date.now(), ad: b.ad || 'Tablo ' + (tablolar.length + 1), resim: c.toDataURL('image/jpeg', .9), oran, en, boy, cerceve: 'yok', renk: 'siyah', kalinlik: 3, derinlik: 3.5 };
-  const ayik = K.ic; tablolar.unshift(t); K = null; $('kirpImg').removeAttribute('src');
-  await tabloKaydet(t); navigator.storage?.persist?.();
-  detayAc(t); olcu('boy'); bildir(b.en ? `Eklendi. Ölçü sayfadan ${ayik ? 'alındı, çerçeve payı düşüldü' : 'alındı'}: ${yazi(en)} × ${yazi(boy)} cm. Kontrol et.` : 'Eklendi. Şimdi gerçek ölçüsünü cm olarak yaz.');
-};
+$('kirpTamam').onclick = () => K.tablo ? tekDuzelt() : ogeKaydet();
 
 /* ---------- Tablo ayrıntısı ---------- */
 function cerceveSecenek() {
@@ -332,6 +329,7 @@ function detayAc(t) {
   $('ad').value = t.ad; $('en').value = yazi(t.en); $('boy').value = yazi(t.boy); $('kalin').value = t.kalinlik; $('derin').value = derin(t); $('yedek').checked = localStorage.yedek === '1';
   $('sil').hidden = !!t.hazir; $('olcuUyari').hidden = true; $('ar').disabled = false;
   document.querySelector('#detay main').scrollTop = 0;
+  $('kirpDuzelt').hidden = kaynak?.id !== t.id;
   $('cerceveler').scrollLeft = 0; cerceveSecenek(); detayCiz();
 }
 function detayCiz() {
@@ -373,21 +371,26 @@ $('sil').onclick = async () => {
 };
 
 /* ---------- AR ---------- */
-function arDosya(t) {
-  const c = { ...RENK[t.renk], ...MODEL[t.cerceve], kalinlik: t.kalinlik }, k = kenar(t), d = derin(t), pay = d * 3 + 2;
-  const dokular = { resim: resimDoku(t, $('onizleme').querySelector('img')), kumas: kumasDoku(), golge: golgeDoku(t.en + 2 * k, t.boy + 2 * k, pay, d), ahsap: c.kesit && c.ahsap && ahsapDoku(t.renk).url };
-  return usdzYap({ en: t.en, boy: t.boy, derinlik: d, golgePay: pay, cerceve: c, dokular }, localStorage.yedek === '1' ? 'yedek' : 'duvar');
+// liste: [{t, img, x, y}] konumlar cm; birden çok tablo tek AR sahnesinde yan yana durur
+function arDosya(liste, enCok) {
+  const hepsi = liste.map(({ t, img, x = 0, y = 0 }) => {
+    const c = { ...RENK[t.renk], ...MODEL[t.cerceve], kalinlik: t.kalinlik }, k = kenar(t), d = derin(t), pay = d * 3 + 2;
+    return { en: t.en, boy: t.boy, x, y, derinlik: d, golgePay: pay, cerceve: c, renkAd: t.renk, dokular: { resim: resimDoku(t, img, enCok), kumas: kumasDoku(), golge: golgeDoku(t.en + 2 * k, t.boy + 2 * k, pay, d), ahsap: c.kesit && c.ahsap && ahsapDoku(t.renk).url } };
+  });
+  return usdzYap(hepsi, localStorage.yedek === '1' ? 'yedek' : 'duvar');
 }
-$('ar').onclick = () => {
+const tekDosya = () => arDosya([{ t: acik, img: $('onizleme').querySelector('img') }]);
+function arAc(yap) {
   const a = document.createElement('a');
-  if (!a.relList.supports('ar')) return bildir("Duvarda görme yalnızca iPhone ve iPad'de çalışır. Burada 'Fotoğrafta dene'yi kullan.");
-  const url = URL.createObjectURL(arDosya(acik));
+  if (!a.relList.supports('ar')) return bildir("Kamerada görme yalnızca iPhone ve iPad'de çalışır. Burada duvar ekranını kullan.");
+  const url = URL.createObjectURL(yap());
   a.rel = 'ar'; a.download = 'tablo.usdz'; a.href = url + '#allowsContentScaling=0';   // ölçü sabit: parmakla büyümez
   a.append(new Image()); a.style.display = 'none'; document.body.append(a); a.click();
   setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 60000);
-};
+}
+$('ar').onclick = () => arAc(tekDosya);
 $('paylas').onclick = async () => {
-  const blob = arDosya(acik), dosya = new File([blob], 'tablo.usdz', { type: 'model/vnd.usdz+zip' });
+  const blob = tekDosya(), dosya = new File([blob], 'tablo.usdz', { type: 'model/vnd.usdz+zip' });
   if (navigator.canShare?.({ files: [dosya] })) { try { await navigator.share({ files: [dosya] }); } catch (e) { if (e.name !== 'AbortError') bildir('Paylaşılamadı.'); } return; }
   const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = 'tablo.usdz'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 };
@@ -443,13 +446,13 @@ function duvarCiz() {
       }, duvarKaydet);
     return el;
   }));
-  $('kaldir').disabled = !D.asili.length; $('yanina').disabled = !tablolar.length; $('fotoSil').hidden = !D.foto;
+  $('kaldir').disabled = !D.asili.length; $('duvarAr').disabled = !D.asili.length; $('fotoSil').hidden = !D.foto;
   notYaz(); seritCiz();
 }
 function notYaz() {
   const a = D.asili[secili], n = $('duvarNot');
-  if (!tablolar.length) return n.textContent = 'Önce bir tablo ekle.';
-  if (!a) return n.textContent = 'Asmak için alttan bir tabloya dokun.';
+  if (!tablolar.length) return n.textContent = '"+" düğmesine dokunup tablo ekle.';
+  if (!a) return n.textContent = '"+" düğmesine dokun, asmak istediğin tabloları seç.';
   if (D.foto && !D.olculu) return n.textContent = 'Boyut yaklaşık. Doğru ölçü için "Duvar ölçüsü"ne dokun.';
   if (D.parca) return n.textContent = 'Tablolar gerçek ölçüsünde. Sürükleyerek yerini değiştir.';
   const t = tabloBul(a.id), w = t.en / 2 + kenar(t), h = t.boy / 2 + kenar(t), c = v => Math.round(v);
@@ -466,21 +469,12 @@ function seritCiz() {
   s.scrollLeft = kay;
 }
 const as = id => { if (D.asili[secili]) D.asili[secili].id = id; else D.asili.push({ id, x: D.en / 2, y: D.boy * .42 }); };
-$('fotodaDene').onclick = () => { as(acik.id); duvarKaydet(); git('duvar'); };
-$('yanina').onclick = () => {
-  const s = D.asili[secili], bosta = tablolar.find(t => !D.asili.some(a => a.id === t.id)) || tablolar[0];
-  if (!s) as(bosta.id);
-  else {
-    const gen = id => { const t = tabloBul(id); return t.en + 2 * kenar(t); }, ara = (gen(s.id) + gen(bosta.id)) / 2 + 10;
-    D.asili.push({ id: bosta.id, x: s.x + ara + gen(bosta.id) / 2 <= D.en ? s.x + ara : s.x - ara, y: s.y }); secili = D.asili.length - 1;
-  }
-  duvarCiz(); duvarKaydet();
-};
+$('fotodaDene').onclick = () => { const i = D.asili.findIndex(a => a.id === acik.id); if (i < 0) duvaraEkle(acik.id); else secili = i; duvarKaydet(); git('duvar'); };
 $('kaldir').onclick = () => { D.asili.splice(secili, 1); duvarCiz(); duvarKaydet(); };
 $('fotoSil').onclick = () => { const a = D.asili; D = { ...bosDuvar(), asili: a }; a.forEach((q, i) => { q.x = D.en / 2 + i * 20; q.y = D.boy * .42; }); duvarCiz(); duvarKaydet(); };
 
 /* Duvar ölçüsü: fotoğrafta dört köşe, düz duvarda yalnızca en ve boy */
-const ALT = ['araclar', 'duvarNot', 'serit'];
+const ALT = ['araclar', 'duvarNot', 'serit', 'arti'];
 function olcuCiz() {
   const n = D.kose.map(q => [S.sx + q[0] * S.g, S.sy + q[1] * S.y]);
   n.forEach((q, i) => { olcuT[i].style.left = q[0] + 'px'; olcuT[i].style.top = q[1] + 'px'; });
@@ -584,6 +578,7 @@ function sayfaCoz(h, taban) {
 /* Klavye açılıp kapanınca ya da ekran dönünce yerleri yenile */
 addEventListener('resize', () => {
   if (!$('kirp').hidden && K) kirpCiz();
+  if (!$('coklu').hidden && C) cokluCiz();
   if (!$('detay').hidden) detayCiz();
 });
 

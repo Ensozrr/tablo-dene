@@ -40,16 +40,26 @@
 </section>
 
 <section id="kirp" class="ekran" hidden>
-  <header><button class="duz" data-git="liste">Vazgeç</button><h1>Köşeleri ayarla</h1></header>
+  <header><button class="duz" id="kirpGeri">Vazgeç</button><h1>Köşeleri ayarla</h1></header>
   <p class="ipucu" id="kirpNot"></p>
   <div id="kirpAlan" class="alan"><img id="kirpImg" alt="Seçilen fotoğraf"><svg id="kirpSvg"><polygon></polygon></svg></div>
   <footer><button class="ikinci" id="ayikla"></button><button class="ana" id="kirpTamam">Devam</button></footer>
+</section>
+
+<section id="coklu" class="ekran" hidden>
+  <header><button class="duz" data-git="liste">Vazgeç</button><h1 id="cokluBaslik"></h1></header>
+  <div id="cokluAlan" class="alan"><img id="cokluImg" alt="Seçilen resim"></div>
+  <p class="ipucu" id="cokluDurum" role="status"></p>
+  <div id="cokluListe"></div>
+  <div id="cokluArac"><button class="duz" id="kutuEkle">Bulunmayan tabloyu ekle</button><button class="duz" id="tekTablo">Tek tablo olarak al</button></div>
+  <footer><button class="ikinci" id="cokluEkle">Listeye ekle</button><button class="ana" id="cokluAs">Duvara as</button></footer>
 </section>
 
 <section id="detay" class="ekran" hidden>
   <header><button class="duz" data-git="liste">Geri</button><h1 id="detayAd"></h1><button class="duz sil" id="sil">Sil</button></header>
   <main>
     <div id="onizleme"></div>
+    <button class="duz" id="kirpDuzelt" hidden>Tablo yanlış çıkarıldıysa düzelt</button>
     <label class="satir">Ad<input id="ad" maxlength="40" autocomplete="off"></label>
     <div class="ikili">
       <label class="satir">En (cm)<input id="en" inputmode="decimal" autocomplete="off"></label>
@@ -75,7 +85,7 @@
 
 <section id="duvar" class="ekran" hidden>
   <header><button class="duz" data-git="liste">Geri</button><h1>Duvarım</h1><button class="duz" id="fotoSil">Düz duvar</button><label class="duz">Fotoğraf<input type="file" accept="image/*" id="dosyaDuvar"></label></header>
-  <div id="sahne" class="alan"><div id="duz"></div><img id="duvarImg" alt="Duvar" hidden><div id="asili"></div><svg id="olcuSvg"><polygon></polygon></svg></div>
+  <div id="sahne" class="alan"><div id="duz"></div><img id="duvarImg" alt="Duvar" hidden><div id="asili"></div><button id="arti" aria-label="Duvara tablo ekle">+</button><svg id="olcuSvg"><polygon></polygon></svg></div>
   <div id="olcuPanel" hidden>
     <p id="kosele">Yuvarlakları duvarın dört köşesine koy. Duvarın tamamı görünmüyorsa kapı ya da pencere gibi ölçüsünü bildiğin bir şeyi işaretle.</p>
     <div class="ikili"><label class="satir">En (cm)<input id="duvarEn" inputmode="decimal" autocomplete="off"></label><label class="satir">Boy (cm)<input id="duvarBoy" inputmode="decimal" autocomplete="off"></label></div>
@@ -85,14 +95,20 @@
   <p id="duvarNot"></p>
   <div id="araclar">
     <button class="ikinci" id="olcuAc">Duvar ölçüsü</button>
-    <button class="ikinci" id="yanina">Yanına ekle</button>
     <button class="ikinci" id="kaldir">Kaldır</button>
+    <button class="ana" id="duvarAr">Kamerada gör</button>
   </div>
   <div id="serit"></div>
+  <div id="secici" hidden>
+    <header><h1>Duvara tablo ekle</h1><button class="duz" id="seciciKapat">Kapat</button></header>
+    <main><p id="seciciBos">Henüz tablo yok. Aşağıdan resim ya da link ekle.</p><div id="seciciListe"></div></main>
+    <footer><button class="ikinci" id="seciciLink">Link</button><label class="ikinci dugme" for="dosyaTablo">Resim yükle</label><button class="ana" id="seciciAs"></button></footer>
+  </div>
 </section>
 
 <div id="bildirim" role="status" hidden></div>
 <script src="usdz.js"></script>
 <script src="app.js"></script>
+<script src="coklu.js"></script>
 </body>
 </html>

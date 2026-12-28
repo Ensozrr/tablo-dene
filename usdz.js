@@ -116,26 +116,33 @@
 
   // t: {en, boy, derinlik (cm), cerceve:{kesit|null, renk, kalinlik cm, metal, puruz}, dokular:{resim, golge, kumas, ahsap?}}
   // yontem: 'duvar' (dikey yüzeye sabit) | 'yedek' (çapasız, dik duran model)
-  function usdaYaz(t, yontem) {
-    const w = t.en / 200, h = t.boy / 200, d = t.derinlik / 100, c = t.cerceve, kc = c.kesit ? c.kalinlik / 100 : 0, ps = (c.pas || 0) / 100, k = kc + ps, pay = t.golgePay / 100;
-    // Dikey çapada iPhone modelin +Y eksenini duvardan dışarı çevirir: tabloyu sırtüstü yatırıyoruz.
-    const cevir = yontem === 'duvar' ? v => [v[0], v[2], -v[1]] : v => [v[0], v[1] + h + k + pay, v[2]];
+  // liste birden çok tablo içerebilir; x, y (cm) tablonun duvardaki yeri, y yukarı
+  function usdaYaz(liste, yontem) {
     const mesh = [], mat = [];
+    const kutu = liste.map(t => { const c = t.cerceve, k = c.kesit ? c.kalinlik + (c.pas || 0) : 0; return [t.x - t.en / 2 - k, t.x + t.en / 2 + k, t.y - t.boy / 2 - k, t.y + t.boy / 2 + k]; });
+    const uc = (f, i) => f(...kutu.map(q => q[i])), ox = (uc(Math.min, 0) + uc(Math.max, 1)) / 200, oy = (uc(Math.min, 2) + uc(Math.max, 3)) / 200;
+    const taban = oy - uc(Math.min, 2) / 100 + Math.max(...liste.map(t => t.golgePay)) / 100;
+    liste.forEach((t, no) => {
+    const w = t.en / 200, h = t.boy / 200, d = t.derinlik / 100, c = t.cerceve, kc = c.kesit ? c.kalinlik / 100 : 0, ps = (c.pas || 0) / 100, k = kc + ps, pay = t.golgePay / 100;
+    const X = t.x / 100 - ox, Y = t.y / 100 - oy, gz = .001 + no * .0003;
+    // Dikey çapada iPhone modelin +Y eksenini duvardan dışarı çevirir: tabloyu sırtüstü yatırıyoruz.
+    const cevir = yontem === 'duvar' ? v => [v[0] + X, v[2], -v[1] - Y] : v => [v[0] + X, v[1] + Y + taban, v[2]];
     const G = [w + k + pay, h + k + pay], g = yeniMesh();
-    yuzEkle(g, [[-G[0], -G[1], .001], [G[0], -G[1], .001], [G[0], G[1], .001], [-G[0], G[1], .001]], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
-    mesh.push(meshYaz('Golge', g, 'GolgeMat', cevir)); mat.push(malzeme('GolgeMat', { renk: [0, 0, 0], doku: 'golge.png', saydam: true, puruz: 1, ior: 1 }));
+    yuzEkle(g, [[-G[0], -G[1], gz], [G[0], -G[1], gz], [G[0], G[1], gz], [-G[0], G[1], gz]], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    mesh.push(meshYaz('Golge' + no, g, 'GolgeMat' + no, cevir)); mat.push(malzeme('GolgeMat' + no, { renk: [0, 0, 0], doku: `golge${no}.png`, saydam: true, puruz: 1, ior: 1 }));
     if (c.kesit) {
-      mesh.push(meshYaz('Cerceve', cerceveMesh(w + k, h + k, kc, d, c.kesit), 'CerceveMat', cevir));
-      mat.push(malzeme('CerceveMat', { renk: c.renk, doku: t.dokular.ahsap && 'ahsap.jpg', tekrar: true, puruz: c.puruz, metal: c.metal }));
+      mesh.push(meshYaz('Cerceve' + no, cerceveMesh(w + k, h + k, kc, d, c.kesit), 'CerceveMat' + no, cevir));
+      mat.push(malzeme('CerceveMat' + no, { renk: c.renk, doku: t.dokular.ahsap && `ahsap-${t.renkAd}.jpg`, tekrar: true, puruz: c.puruz, metal: c.metal }));
       if (ps) {
-        mesh.push(meshYaz('Paspartu', cerceveMesh(w + ps, h + ps, ps, d, [[0, .5], [.96, .5], [1, .44]]), 'PaspartuMat', cevir));
-        mat.push(malzeme('PaspartuMat', { renk: [.87, .86, .82], puruz: .95 }));
+        mesh.push(meshYaz('Paspartu' + no, cerceveMesh(w + ps, h + ps, ps, d, [[0, .5], [.96, .5], [1, .44]]), 'PaspartuMat' + no, cevir));
+        mat.push(malzeme('PaspartuMat' + no, { renk: [.87, .86, .82], puruz: .95 }));
       }
       const y = yeniMesh(), z = d * .44;
       yuzEkle(y, [[-w, -h, z], [w, -h, z], [w, h, z], [-w, h, z]], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
-      mesh.push(meshYaz('Resim', c.yuzen ? kanvasMesh(w, h, d * .9) : y, 'ResimMat', cevir));
-    } else mesh.push(meshYaz('Resim', kanvasMesh(w, h, d), 'ResimMat', cevir));
-    mat.push(malzeme('ResimMat', { doku: 'resim.jpg', normal: 'kumas.jpg', puruz: .8 }));
+      mesh.push(meshYaz('Resim' + no, c.yuzen ? kanvasMesh(w, h, d * .9) : y, 'ResimMat' + no, cevir));
+    } else mesh.push(meshYaz('Resim' + no, kanvasMesh(w, h, d), 'ResimMat' + no, cevir));
+    mat.push(malzeme('ResimMat' + no, { doku: `resim${no}.jpg`, normal: 'kumas.jpg', puruz: .8 }));
+    });
     return `#usda 1.0
 (
   defaultPrim = "Root"
@@ -204,11 +211,12 @@ ${mesh.join('\n')}
   }
 
   const bayt = u => Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0));
-  window.usdzYap = (t, yontem) => zip([
-    ['model.usda', new TextEncoder().encode(usdaYaz(t, yontem))],
-    ['textures/resim.jpg', bayt(t.dokular.resim)],
-    ['textures/kumas.jpg', bayt(t.dokular.kumas)],
-    ['textures/golge.png', bayt(t.dokular.golge)],
-    ...(t.dokular.ahsap ? [['textures/ahsap.jpg', bayt(t.dokular.ahsap)]] : []),
-  ]);
+  window.usdzYap = (liste, yontem) => {
+    const d = new Map([['model.usda', new TextEncoder().encode(usdaYaz(liste, yontem))], ['textures/kumas.jpg', bayt(liste[0].dokular.kumas)]]);
+    liste.forEach((t, no) => {
+      d.set(`textures/resim${no}.jpg`, bayt(t.dokular.resim)); d.set(`textures/golge${no}.png`, bayt(t.dokular.golge));
+      if (t.dokular.ahsap) d.set(`textures/ahsap-${t.renkAd}.jpg`, bayt(t.dokular.ahsap));
+    });
+    return zip([...d]);
+  };
 })();
