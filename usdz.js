@@ -2,60 +2,140 @@
 // Tablo yerel eksenleri: x sağ, y yukarı, z duvardan dışarı. Birim: metre.
 (function () {
   const f = n => (+n.toFixed(5)).toString();
+  const vek = v => '(' + v.map(f).join(', ') + ')';
+  const cikar = (a, b) => a.map((x, i) => x - b[i]);
+  const capraz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const ic = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-  function kutu(m, x0, x1, y0, y1, z0, z1) {
-    const q = (n, a, b, c, d) => { m.yuz.push([a, b, c, d]); m.nor.push(n); };
-    q([0, 0, 1], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]);
-    q([0, 0, -1], [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]);
-    q([-1, 0, 0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]);
-    q([1, 0, 0], [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]);
-    q([0, 1, 0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]);
-    q([0, -1, 0], [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]);
+  const yeniMesh = () => ({ nokta: [], normal: [], uv: [], uv2: [] });
+  function yuzEkle(m, p, n, uv) {             // sarım yönünü normale göre düzeltir
+    const boy = Math.hypot(...n); n = n.map(x => x / boy);
+    let s = [0, 1, 2, 3];
+    if (ic(capraz(cikar(p[1], p[0]), cikar(p[2], p[0])), n) < 0) s = [3, 2, 1, 0];
+    for (const i of s) { m.nokta.push(p[i]); m.normal.push(n); m.uv.push(uv[i]); m.uv2.push([p[i][0] / .024, p[i][1] / .024]); }
+  }
+  // Dikdörtgenin dört kenarı: d dışa bakan yön, a kenar boyunca yön
+  const KENAR = [{ d: [0, 1], a: [1, 0] }, { d: [0, -1], a: [-1, 0] }, { d: [-1, 0], a: [0, 1] }, { d: [1, 0], a: [0, -1] }];
+  // Kesit noktaları [içeri mesafe, yükseklik]; köşeleri gönyeli birleşen gerçek çerçeve üretir
+  function cerceveMesh(W, H, k, d, kesit) {
+    const m = yeniMesh();
+    for (const { d: o, a } of KENAR) {
+      const nok = (i, z, s) => [o[0] * (W - i) + a[0] * s * (W - i), o[1] * (H - i) + a[1] * s * (H - i), z];
+      let yol = 0;
+      for (let q = 1; q < kesit.length; q++) {
+        const [i0, z0] = [kesit[q - 1][0] * k, kesit[q - 1][1] * d], [i1, z1] = [kesit[q][0] * k, kesit[q][1] * d];
+        const L = Math.hypot(i1 - i0, z1 - z0), p = [nok(i0, z0, -1), nok(i0, z0, 1), nok(i1, z1, 1), nok(i1, z1, -1)];
+        const boyca = v => (v[0] * a[0] + v[1] * a[1]) / .3, y0 = yol / .12, y1 = (yol + L) / .12; yol += L;
+        yuzEkle(m, p, [o[0] * (z1 - z0), o[1] * (z1 - z0), i1 - i0], p.map((v, n) => [boyca(v), n < 2 ? y0 : y1]));
+      }
+    }
+    return m;
+  }
+  // Kasnağa gerilmiş kanvas: kenarı yuvarlak, resim yanlara aynalanarak devam eder
+  function kanvasMesh(w, h, d) {
+    const m = yeniMesh(), r = Math.min(.004, d / 3), uv = (x, y) => [(x / w + 1) / 2, (y / h + 1) / 2];
+    const on = [[r - w, r - h, d], [w - r, r - h, d], [w - r, h - r, d], [r - w, h - r, d]];
+    yuzEkle(m, on, [0, 0, 1], on.map(v => uv(v[0], v[1])));
+    const S = [[r, d, r], [.3 * r, d - .3 * r, .3 * r], [0, d - r, 0], [0, 0, d - r]];   // [içeri, yükseklik, resimdeki içerilik]
+    for (const { d: o, a } of KENAR) for (let q = 1; q < S.length; q++) {
+      const p = [], t = [];
+      for (const [n, s] of [[q - 1, -1], [q - 1, 1], [q, 1], [q, -1]]) {
+        const [i, z, g] = S[n], bx = a[0] * s * (w - i), by = a[1] * s * (h - i);
+        p.push([o[0] * (w - i) + bx, o[1] * (h - i) + by, z]); t.push(uv(o[0] * (w - g) + bx, o[1] * (h - g) + by));
+      }
+      const di = S[q][0] - S[q - 1][0], dz = S[q][1] - S[q - 1][1];
+      yuzEkle(m, p, [o[0] * -dz, o[1] * -dz, -di], t);
+    }
+    return m;
   }
 
-  function mesh(ad, m, mat, cevir, uv) {
-    const nokta = v => '(' + cevir(v).map(f).join(', ') + ')';
-    const yon = v => { const o = cevir([0, 0, 0]), p = cevir(v); return '(' + p.map((a, i) => f(a - o[i])).join(', ') + ')'; };
-    const n = m.yuz.length;
+  function meshYaz(ad, m, mat, cevir) {
+    const o = cevir([0, 0, 0]), n = m.nokta.length;
     return `
       def Mesh "${ad}" (
         prepend apiSchemas = ["MaterialBindingAPI"]
       )
       {
         uniform bool doubleSided = 1
-        int[] faceVertexCounts = [${Array(n).fill(4).join(', ')}]
-        int[] faceVertexIndices = [${Array.from({ length: n * 4 }, (_, i) => i).join(', ')}]
-        point3f[] points = [${m.yuz.flat().map(nokta).join(', ')}]
-        normal3f[] normals = [${m.nor.flatMap(v => Array(4).fill(yon(v))).join(', ')}] (
+        int[] faceVertexCounts = [${Array(n / 4).fill(4).join(', ')}]
+        int[] faceVertexIndices = [${Array.from({ length: n }, (_, i) => i).join(', ')}]
+        point3f[] points = [${m.nokta.map(v => vek(cevir(v))).join(', ')}]
+        normal3f[] normals = [${m.normal.map(v => vek(cikar(cevir(v), o))).join(', ')}] (
           interpolation = "vertex"
         )
-        ${uv ? `texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+        texCoord2f[] primvars:st = [${m.uv.map(vek).join(', ')}] (
           interpolation = "vertex"
-        )` : ''}
+        )
+        texCoord2f[] primvars:st1 = [${m.uv2.map(vek).join(', ')}] (
+          interpolation = "vertex"
+        )
         uniform token subdivisionScheme = "none"
         rel material:binding = </Root/Materials/${mat}>
       }`;
   }
 
-  // t: {en, boy (cm), cerceve:{renk:[r,g,b]|null, kalinlik cm, metal, puruz}, resim: dataURL(jpeg)}
+  // o: {renk, doku, normal, saydam, puruz, metal, ior}
+  function malzeme(ad, o) {
+    const yol = `/Root/Materials/${ad}`, parca = [];
+    const oku = (n, st) => `
+      def Shader "${n}"
+      {
+        uniform token info:id = "UsdPrimvarReader_float2"
+        string inputs:varname = "${st}"
+        float2 outputs:result
+      }`;
+    const doku = (n, dosya, uv, uzay, sar, ek) => `
+      def Shader "${n}"
+      {
+        uniform token info:id = "UsdUVTexture"
+        asset inputs:file = @textures/${dosya}@
+        float2 inputs:st.connect = <${yol}/${uv}.outputs:result>
+        token inputs:sourceColorSpace = "${uzay}"
+        token inputs:wrapS = "${sar}"
+        token inputs:wrapT = "${sar}"${ek}
+      }`;
+    if (o.doku) parca.push(oku('Uv', 'st'), doku('Doku', o.doku, 'Uv', 'sRGB', o.tekrar ? 'repeat' : 'clamp', '\n        float3 outputs:rgb' + (o.saydam ? '\n        float outputs:a' : '')));
+    if (o.normal) parca.push(oku('Uv1', 'st1'), doku('Kabartma', o.normal, 'Uv1', 'raw', 'repeat', '\n        float4 inputs:scale = (2, 2, 2, 1)\n        float4 inputs:bias = (-1, -1, -1, 0)\n        float3 outputs:rgb'));
+    return `
+    def Material "${ad}"
+    {
+      token outputs:surface.connect = <${yol}/Yuzey.outputs:surface>
+      def Shader "Yuzey"
+      {
+        uniform token info:id = "UsdPreviewSurface"
+        color3f inputs:diffuseColor${o.doku && !o.saydam ? `.connect = <${yol}/Doku.outputs:rgb>` : ` = ${vek(o.renk)}`}${o.saydam ? `
+        float inputs:opacity.connect = <${yol}/Doku.outputs:a>` : ''}${o.normal ? `
+        normal3f inputs:normal.connect = <${yol}/Kabartma.outputs:rgb>` : ''}
+        float inputs:roughness = ${f(o.puruz)}
+        float inputs:metallic = ${f(o.metal || 0)}
+        float inputs:ior = ${f(o.ior || 1.5)}
+        token outputs:surface
+      }${parca.join('')}
+    }`;
+  }
+
+  // t: {en, boy, derinlik (cm), cerceve:{kesit|null, renk, kalinlik cm, metal, puruz}, dokular:{resim, golge, kumas, ahsap?}}
   // yontem: 'duvar' (dikey yüzeye sabit) | 'yedek' (çapasız, dik duran model)
   function usdaYaz(t, yontem) {
-    const w = t.en / 200, h = t.boy / 200, c = t.cerceve, k = c.renk ? c.kalinlik / 100 : 0;
-    const on = c.renk ? 0.015 : 0.03;
+    const w = t.en / 200, h = t.boy / 200, d = t.derinlik / 100, c = t.cerceve, kc = c.kesit ? c.kalinlik / 100 : 0, ps = (c.pas || 0) / 100, k = kc + ps, pay = t.golgePay / 100;
     // Dikey çapada iPhone modelin +Y eksenini duvardan dışarı çevirir: tabloyu sırtüstü yatırıyoruz.
-    const cevir = yontem === 'duvar' ? v => [v[0], v[2], -v[1]] : v => [v[0], v[1] + h + k, v[2]];
-
-    const govde = { yuz: [], nor: [] };
-    if (c.renk) {
-      const d = 0.025;
-      kutu(govde, -w - k, w + k, h, h + k, 0, d);
-      kutu(govde, -w - k, w + k, -h - k, -h, 0, d);
-      kutu(govde, -w - k, -w, -h, h, 0, d);
-      kutu(govde, w, w + k, -h, h, 0, d);
-    } else kutu(govde, -w, w, -h, h, 0, on - 0.0005);
-    const yuz = { yuz: [[[-w, -h, on], [w, -h, on], [w, h, on], [-w, h, on]]], nor: [[0, 0, 1]] };
-    const renk = (c.renk || [0.86, 0.85, 0.82]).map(f).join(', ');
-
+    const cevir = yontem === 'duvar' ? v => [v[0], v[2], -v[1]] : v => [v[0], v[1] + h + k + pay, v[2]];
+    const mesh = [], mat = [];
+    const G = [w + k + pay, h + k + pay], g = yeniMesh();
+    yuzEkle(g, [[-G[0], -G[1], .001], [G[0], -G[1], .001], [G[0], G[1], .001], [-G[0], G[1], .001]], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    mesh.push(meshYaz('Golge', g, 'GolgeMat', cevir)); mat.push(malzeme('GolgeMat', { renk: [0, 0, 0], doku: 'golge.png', saydam: true, puruz: 1, ior: 1 }));
+    if (c.kesit) {
+      mesh.push(meshYaz('Cerceve', cerceveMesh(w + k, h + k, kc, d, c.kesit), 'CerceveMat', cevir));
+      mat.push(malzeme('CerceveMat', { renk: c.renk, doku: t.dokular.ahsap && 'ahsap.jpg', tekrar: true, puruz: c.puruz, metal: c.metal }));
+      if (ps) {
+        mesh.push(meshYaz('Paspartu', cerceveMesh(w + ps, h + ps, ps, d, [[0, .5], [.96, .5], [1, .44]]), 'PaspartuMat', cevir));
+        mat.push(malzeme('PaspartuMat', { renk: [.87, .86, .82], puruz: .95 }));
+      }
+      const y = yeniMesh(), z = d * .44;
+      yuzEkle(y, [[-w, -h, z], [w, -h, z], [w, h, z], [-w, h, z]], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+      mesh.push(meshYaz('Resim', c.yuzen ? kanvasMesh(w, h, d * .9) : y, 'ResimMat', cevir));
+    } else mesh.push(meshYaz('Resim', kanvasMesh(w, h, d), 'ResimMat', cevir));
+    mat.push(malzeme('ResimMat', { doku: 'resim.jpg', normal: 'kumas.jpg', puruz: .8 }));
     return `#usda 1.0
 (
   defaultPrim = "Root"
@@ -81,53 +161,12 @@ def Xform "Root" (
     {${yontem === 'duvar' ? `
       token preliminary:anchoring:type = "plane"
       token preliminary:planeAnchoring:alignment = "vertical"` : ''}
-${mesh('Govde', govde, 'GovdeMat', cevir)}
-${mesh('Resim', yuz, 'ResimMat', cevir, true)}
+${mesh.join('\n')}
     }
   }
 
   def Scope "Materials"
-  {
-    def Material "GovdeMat"
-    {
-      token outputs:surface.connect = </Root/Materials/GovdeMat/Yuzey.outputs:surface>
-      def Shader "Yuzey"
-      {
-        uniform token info:id = "UsdPreviewSurface"
-        color3f inputs:diffuseColor = (${renk})
-        float inputs:roughness = ${f(c.renk ? c.puruz : 0.9)}
-        float inputs:metallic = ${f(c.renk ? c.metal : 0)}
-        token outputs:surface
-      }
-    }
-    def Material "ResimMat"
-    {
-      token outputs:surface.connect = </Root/Materials/ResimMat/Yuzey.outputs:surface>
-      def Shader "Yuzey"
-      {
-        uniform token info:id = "UsdPreviewSurface"
-        color3f inputs:diffuseColor.connect = </Root/Materials/ResimMat/Doku.outputs:rgb>
-        float inputs:roughness = 0.85
-        float inputs:metallic = 0
-        token outputs:surface
-      }
-      def Shader "Uv"
-      {
-        uniform token info:id = "UsdPrimvarReader_float2"
-        string inputs:varname = "st"
-        float2 outputs:result
-      }
-      def Shader "Doku"
-      {
-        uniform token info:id = "UsdUVTexture"
-        asset inputs:file = @textures/resim.jpg@
-        float2 inputs:st.connect = </Root/Materials/ResimMat/Uv.outputs:result>
-        token inputs:sourceColorSpace = "sRGB"
-        token inputs:wrapS = "clamp"
-        token inputs:wrapT = "clamp"
-        float3 outputs:rgb
-      }
-    }
+  {${mat.join('')}
   }
 }
 `;
@@ -164,8 +203,12 @@ ${mesh('Resim', yuz, 'ResimMat', cevir, true)}
     return new Blob([...parca, ...merkez, s], { type: 'model/vnd.usdz+zip' });
   }
 
+  const bayt = u => Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0));
   window.usdzYap = (t, yontem) => zip([
     ['model.usda', new TextEncoder().encode(usdaYaz(t, yontem))],
-    ['textures/resim.jpg', Uint8Array.from(atob(t.resim.split(',')[1]), c => c.charCodeAt(0))],
+    ['textures/resim.jpg', bayt(t.dokular.resim)],
+    ['textures/kumas.jpg', bayt(t.dokular.kumas)],
+    ['textures/golge.png', bayt(t.dokular.golge)],
+    ...(t.dokular.ahsap ? [['textures/ahsap.jpg', bayt(t.dokular.ahsap)]] : []),
   ]);
 })();
