@@ -19,7 +19,7 @@ const RENK = {
   altin: { ad: 'Altın', css: '#c39a4b', renk: [.8, .53, .17], metal: .9, puruz: .33 },
   gumus: { ad: 'Gümüş', css: '#b4b6b8', renk: [.68, .69, .7], metal: .9, puruz: .32 },
 };
-const eskiCerceve = t => { const y = { siyah: 'siyah', beyaz: 'beyaz', ahsap: 'ceviz', altin: 'altin' }[t.cerceve]; if (y) { t.renk = y; t.cerceve = y === 'altin' ? 'klasik' : 'duz'; } t.renk ||= 'siyah'; return t; };
+const eskiCerceve = t => { const y = { siyah: 'siyah', beyaz: 'beyaz', ahsap: 'ceviz', altin: 'altin' }[t.cerceve]; if (y) { t.renk = y; t.cerceve = y === 'altin' ? 'klasik' : 'duz'; } t.renk ||= 'siyah'; if (!t.ince) { t.ince = 1; if (t.derinlik === 3 || t.derinlik === 3.5) t.derinlik = 2; } return t; };   // ince: eski kalın ön ayar bir kez inceltilir
 let tablolar = [], acik = null, D = null;   // D: duvar durumu, asili konumları duvarda cm
 let secili = 0;
 
@@ -56,11 +56,26 @@ async function kucult(dosya, enCok) {      // dönüş bilgisi düzeltilmiş, k�
 }
 const pas = t => MODEL[t.cerceve].pas || 0;
 const kenar = t => t.cerceve === 'yok' ? 0 : t.kalinlik + pas(t);
-const derin = t => t.derinlik || 3.5;
+const camVar = t => t.cerceve !== 'yok' && !MODEL[t.cerceve].yuzen, camli = t => camVar(t) && t.cam !== false;
+const derin = t => t.derinlik || 2;
 
 /* ---------- Malzeme dokuları ---------- */
 const tuval = (g, y) => { const c = document.createElement('canvas'); c.width = g; c.height = y; return c; };
 const bir = is => { let v; return () => v ??= is(); };
+// Çerçeve dokuları (doku/): 30 x 15 cm'lik gerçekçi yüzey ve kabartması; yüklenemezse kodla çizilen yedek kullanılır
+const DOKU = {};
+async function dokulariYukle() {
+  await Promise.all(Object.keys(RENK).map(async ad => {
+    try {
+      const y = await fetch(`doku/${ad}.jpg`); if (!y.ok) return;
+      const url = await veriUrl(await y.blob()), im = await resimYukle(url), kat = [];
+      for (let g = 1024; g >= 32; g /= 2) { const c = tuval(g, g / 2), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(kat.at(-1) || im, 0, 0, g, g / 2); if (ad === 'beyaz' && !kat.length) { x.globalCompositeOperation = 'color-dodge'; x.fillStyle = '#1e1e1e'; x.fillRect(0, 0, g, g / 2); } kat.push(c); }   // beyaz doku AR için koyudur, ekranda açılır
+      const o = kat[2], d = tuval(o.height, o.width), x = d.getContext('2d'); x.translate(o.height, 0); x.rotate(Math.PI / 2); x.drawImage(o, 0, 0);
+      DOKU[ad] = { url, kat, yatik: o.toDataURL('image/jpeg', .88), dik: d.toDataURL('image/jpeg', .88) };
+    } catch { }
+  }));
+  for (const ad of Object.keys(DOKU)) fetch(`doku/${ad}-kabartma.jpg`).then(async y => { if (y.ok) DOKU[ad].kabartma = await veriUrl(await y.blob()); }).catch(() => { });
+}
 const ahsaplar = {};
 const ahsapDoku = renk => ahsaplar[renk] ??= ahsapYap(RENK[renk].ahsap);
 function ahsapYap(taban) {                  // damarları yatay akan ahşap yüzey
@@ -81,9 +96,9 @@ const kumasDoku = bir(() => {               // kanvas dokumasının kabartması 
   }
   x.putImageData(im, 0, 0); return c.toDataURL('image/jpeg', .95);
 });
-function golgeDoku(g, y, pay, d) {          // tablonun duvara düşen yumuşak gölgesi (cm)
-  const o = 384 / Math.max(g + 2 * pay, y + 2 * pay), c = tuval(Math.round((g + 2 * pay) * o), Math.round((y + 2 * pay) * o)), x = c.getContext('2d'), U = 4000;
-  for (const [alfa, yay, in_] of [[.5, d * .5, d * .15], [.42, d * 1.7, d * .75]]) {
+function golgeDoku(g, y, pay, d) {          // tablonun duvara düşen gölgesi (cm): değdiği yerde koyu, uzakta yumuşak
+  const o = 512 / Math.max(g + 2 * pay, y + 2 * pay), c = tuval(Math.round((g + 2 * pay) * o), Math.round((y + 2 * pay) * o)), x = c.getContext('2d'), U = 4000;
+  for (const [alfa, yay, in_] of [[.85, 1.1, .25], [.55, 2 + d * .8, .5 + d * .5], [.42, 4 + d * 1.1, 1 + d * .9]]) {
     x.shadowColor = `rgba(0,0,0,${alfa})`; x.shadowBlur = yay * o * 1.6; x.shadowOffsetX = U; x.shadowOffsetY = in_ * o;
     x.fillRect(pay * o - U, pay * o, g * o, y * o);
   }
@@ -104,9 +119,9 @@ function resimDoku(t, img, enCok = 1600) {                // çerçevenin resmin
 }
 
 /* ---------- Ekranda tablo ---------- */
-const zemin = t => RENK[t.renk].ahsap ? `url(${ahsapDoku(t.renk).url}) 0 0/160px` : RENK[t.renk].css;
+const zemin = (t, U, dik) => DOKU[t.renk] ? `url(${DOKU[t.renk][dik ? 'dik' : 'yatik']}) 0 0/${dik ? `${15 * U}px ${30 * U}px` : `${30 * U}px ${15 * U}px`}` : RENK[t.renk].ahsap ? `url(${ahsapDoku(t.renk).url}) 0 0/160px` : RENK[t.renk].css;
 // Çerçevenin önden görünüşü: her kesit yüzeyi, üstten sol taraftan gelen ışığa göre aydınlanır
-function cerceveCiz(W, H, k, model, renk) {
+function cerceveCiz(W, H, k, model, renk, olcek) {   // olcek: piksel / cm
   const kat = Math.min(2, 2200 / Math.max(W, H)), c = tuval(Math.round(W * kat), Math.round(H * kat)), x = c.getContext('2d'), R = RENK[renk], K = MODEL[model].kesit;
   x.scale(kat, kat);
   const isik = [-.36, .62, .7], sert = R.metal ? 1.5 : 1;
@@ -114,7 +129,11 @@ function cerceveCiz(W, H, k, model, renk) {
     const nok = (i, s) => [W / 2 + (o[0] + a[0] * s) * (W / 2 - i), H / 2 - (o[1] + a[1] * s) * (H / 2 - i)];
     const yol = (i0, i1) => { x.beginPath(); [nok(i0, -1), nok(i0, 1), nok(i1, 1), nok(i1, -1)].forEach((p, n) => n ? x.lineTo(...p) : x.moveTo(...p)); x.closePath(); };
     x.save(); yol(0, k); x.clip(); x.fillStyle = R.css; x.fillRect(0, 0, W, H);
-    if (R.ahsap) { const p = x.createPattern(ahsapDoku(renk).tuval, 'repeat'); p.setTransform(new DOMMatrix().rotate(o[0] ? 90 : 0).scale(.6)); x.fillStyle = p; x.fillRect(0, 0, W, H); }
+    const Q = DOKU[renk];
+    if (Q) {                                // dokunun ekrandaki boyuna en yakın küçültülmüş kopyası: uzaktan kumlanmaz
+      const e = 30 * olcek * kat, d = Q.kat.findLast(c => c.width >= e) || Q.kat[0], p = x.createPattern(d, 'repeat');
+      p.setTransform(new DOMMatrix().translate(o[0] * 37 + o[1] * 11, o[1] * 23).rotate(o[0] ? 90 : 0).scale(30 * olcek / d.width)); x.fillStyle = p; x.fillRect(0, 0, W, H);
+    } else if (R.ahsap) { const p = x.createPattern(ahsapDoku(renk).tuval, 'repeat'); p.setTransform(new DOMMatrix().rotate(o[0] ? 90 : 0).scale(.6)); x.fillStyle = p; x.fillRect(0, 0, W, H); }
     for (let q = 1; q < K.length; q++) {
       const di = K[q][0] - K[q - 1][0], dz = (K[q][1] - K[q - 1][1]) * .9; if (di < .001) continue;
       const b = Math.hypot(di, dz), s = ((o[0] * isik[0] + o[1] * isik[1]) * dz / b + isik[2] * di / b) / isik[2] - 1;
@@ -130,19 +149,20 @@ function tabloEl(t, olcek) {                // önden görünüş; olcek: ekran 
   const e = document.createElement('div'), ic = document.createElement('div'), M = MODEL[t.cerceve], kc = M.kesit ? t.kalinlik * olcek : 0, p = pas(t) * olcek, k = kc + p, W = t.en * olcek + 2 * k, H = t.boy * olcek + 2 * k;
   e.className = 'tablo'; ic.className = 'ic';
   e.style.cssText = `width:${W}px;height:${H}px;background:${p ? '#f4f2ec' : '#dcdad4'}`;
-  if (kc) { const c = cerceveCiz(W, H, kc, t.cerceve, t.renk); e.append(c); }
+  if (kc) { const c = cerceveCiz(W, H, kc, t.cerceve, t.renk, olcek); e.append(c); }
   const g = derin(t) * olcek * .6, golge = (inset, gg) => { const s = document.createElement('i'); s.style.cssText = `inset:${inset}px;--g:${gg}px`; return s; };
   ic.style.inset = k + 'px';
   const i = new Image(); i.src = t.resim; i.alt = t.ad; ic.append(i); e.append(ic);
   if (kc && !M.yuzen) e.append(golge(kc, g)); if (p) { const s = golge(k, g * .16); s.className = 'pasKenar'; e.append(s); }
+  if (camli(t)) { const s = document.createElement('u'); s.className = 'cam'; s.style.inset = kc + 'px'; e.append(s); }
   return e;
 }
 function tablo3d(t, U) {                    // gerçek kalınlıklı tablo; merkezi (0,0), arkası duvarda
   const e = document.createElement('div'), k = kenar(t), W = (t.en + 2 * k) * U, H = (t.boy + 2 * k) * U, d = derin(t) * U;
   e.className = 'cisim';
   const yuz = (g, y, donus, stil) => { const x = document.createElement('div'); x.className = 'yuz'; x.style.cssText = `width:${g}px;height:${y}px;margin:${-y / 2}px 0 0 ${-g / 2}px;transform:${donus};${stil}`; e.append(x); return x; };
-  yuz(W, H, 'none', `box-shadow:0 ${d * .15}px ${d * .5}px rgba(0,0,0,.45),0 ${d * .75}px ${d * 1.7}px rgba(0,0,0,.4);background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),${kenar(t) ? zemin(t) : `url(${t.resim}) 0 0/100% 100%`}`);   // dolu arka: yüzlerin birleştiği yerden duvar sızmaz
-  const yan = (g, y, donus, ters, yer, koyu) => yuz(g, y, `${donus} ${ters}`, `background:linear-gradient(rgba(0,0,0,var(--k,${koyu})),rgba(0,0,0,var(--k,${koyu}))),` + (kenar(t) ? zemin(t) : `url(${t.resim}) ${yer}/${W}px ${H}px`));
+  yuz(W, H, 'none', `box-shadow:0 ${d * .15}px ${d * .5}px rgba(0,0,0,.45),0 ${d * .75}px ${d * 1.7}px rgba(0,0,0,.4);background:linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)),${kenar(t) ? zemin(t, U) : `url(${t.resim}) 0 0/100% 100%`}`);   // dolu arka: yüzlerin birleştiği yerden duvar sızmaz
+  const yan = (g, y, donus, ters, yer, koyu) => yuz(g, y, `${donus} ${ters}`, `background:linear-gradient(rgba(0,0,0,var(--k,${koyu})),rgba(0,0,0,var(--k,${koyu}))),` + (kenar(t) ? zemin(t, U, g < y) : `url(${t.resim}) ${yer}/${W}px ${H}px`));
   yan(W, d, `translate3d(0,${-H / 2}px,${d / 2}px) rotateX(90deg)`, 'scaleY(-1)', 'left top', .05);
   yan(W, d, `translate3d(0,${H / 2}px,${d / 2}px) rotateX(-90deg)`, 'scaleY(-1)', 'left bottom', .5);
   yan(d, H, `translate3d(${-W / 2}px,0,${d / 2}px) rotateY(-90deg)`, 'scaleX(-1)', 'left top', .22);
@@ -317,7 +337,7 @@ function cerceveSecenek() {
     return b;
   }));
   $('renkler').replaceChildren(...Object.entries(RENK).map(([k, r]) => {
-    const b = document.createElement('button'), i = document.createElement('i'); i.style.background = r.ahsap ? `url(${ahsapDoku(k).url}) 0 0/80px` : r.css;
+    const b = document.createElement('button'), i = document.createElement('i'); i.style.background = DOKU[k] ? `url(${DOKU[k].yatik}) 0 0/120px` : r.css;
     b.append(i, r.ad); b.setAttribute('aria-pressed', k === t.renk);
     b.onclick = () => { t.renk = k; const s = $('cerceveler').scrollLeft; cerceveSecenek(); $('cerceveler').scrollLeft = s; degisti(); };
     return b;
@@ -338,6 +358,7 @@ function detayCiz() {
   const c = tablo3d(t, sigdir(t, k.clientWidth - 70, k.clientHeight - 44));
   c.style.transform = donme(); k.replaceChildren(c);
   $('derinYazi').textContent = yazi(derin(t)) + ' cm';
+  $('camSatir').hidden = !camVar(t); $('cam').checked = t.cam !== false;
   $('kalinSatir').hidden = t.cerceve === 'yok'; $('kalinYazi').textContent = yazi(t.kalinlik) + ' cm';
 }
 let bakis = { x: -28, y: 6 };
@@ -345,6 +366,7 @@ const donme = () => `rotateX(${-bakis.y}deg) rotateY(${bakis.x}deg)`;
 surukle($('onizleme'), $('onizleme'), () => ({ x: bakis.x * 2, y: bakis.y * 2 }), (x, y) => { bakis = { x: sinirla(x / 2, -70, 70), y: sinirla(y / 2, -40, 40) }; $('onizleme').firstElementChild.style.transform = donme(); });
 const degisti = () => { detayCiz(); tabloKaydet(acik); };
 $('ad').oninput = e => { acik.ad = e.target.value.trim() || 'Adsız tablo'; degisti(); };
+$('cam').onchange = e => { acik.cam = e.target.checked; degisti(); };
 $('kalin').oninput = e => { acik.kalinlik = +e.target.value; degisti(); };
 $('derin').oninput = e => { acik.derinlik = +e.target.value; degisti(); };
 function olcu(alan) {
@@ -374,8 +396,8 @@ $('sil').onclick = async () => {
 // liste: [{t, img, x, y}] konumlar cm; birden çok tablo tek AR sahnesinde yan yana durur
 function arDosya(liste, enCok) {
   const hepsi = liste.map(({ t, img, x = 0, y = 0 }) => {
-    const c = { ...RENK[t.renk], ...MODEL[t.cerceve], kalinlik: t.kalinlik }, k = kenar(t), d = derin(t), pay = d * 3 + 2;
-    return { en: t.en, boy: t.boy, x, y, derinlik: d, golgePay: pay, cerceve: c, renkAd: t.renk, dokular: { resim: resimDoku(t, img, enCok), kumas: kumasDoku(), golge: golgeDoku(t.en + 2 * k, t.boy + 2 * k, pay, d), ahsap: c.kesit && c.ahsap && ahsapDoku(t.renk).url } };
+    const c = { ...RENK[t.renk], ...MODEL[t.cerceve], kalinlik: t.kalinlik }, k = kenar(t), d = derin(t), pay = d * 3.2 + 9;
+    return { en: t.en, boy: t.boy, x, y, derinlik: d, golgePay: pay, cerceve: c, renkAd: t.renk, dokular: { resim: resimDoku(t, img, enCok), kumas: kumasDoku(), golge: golgeDoku(t.en + 2 * k, t.boy + 2 * k, pay, d), ahsap: c.kesit && (DOKU[t.renk]?.url || (c.ahsap && ahsapDoku(t.renk).url)), kabartma: c.kesit && DOKU[t.renk]?.kabartma }, cam: camli(t) };
   });
   return usdzYap(hepsi, localStorage.yedek === '1' ? 'yedek' : 'duvar');
 }
@@ -594,6 +616,7 @@ new ResizeObserver(() => { if (!$('duvar').hidden && D && !surukleniyor) { duvar
   let kayit = [];
   try { kayit = await islem('tablo', 'readonly', s => s.getAll()); D = await islem('ayar', 'readonly', s => s.get('duvar2')); }
   catch { bildir('Telefon kaydı açılamadı. Eklediklerin bu açılışta geçici kalır.'); }
+  await dokulariYukle();
   D = { ...bosDuvar(), ...D };
   kayit.forEach(eskiCerceve);
   tablolar = kayit.filter(t => !t.hazir).sort((a, b) => a.id < b.id ? 1 : -1);
@@ -604,7 +627,7 @@ new ResizeObserver(() => { if (!$('duvar').hidden && D && !surukleniyor) { duvar
       try {
         const y = await fetch('tablolar/' + encodeURIComponent(h.dosya)); if (!y.ok) return null;
         const resim = await veriUrl(await y.blob()), i = await resimYukle(resim), id = 'h-' + h.dosya;
-        return { id, hazir: true, ad: h.ad, en: h.en, boy: h.boy, oran: i.naturalHeight / i.naturalWidth, cerceve: 'yok', renk: 'siyah', kalinlik: 3, derinlik: 3.5, ...kayit.find(k => k.id === id), resim };
+        return { id, hazir: true, ad: h.ad, en: h.en, boy: h.boy, oran: i.naturalHeight / i.naturalWidth, cerceve: 'yok', renk: 'siyah', kalinlik: 3, derinlik: 2, ...kayit.find(k => k.id === id), resim };
       } catch { return null; }
     }));
     tablolar.push(...hazir.filter(Boolean));

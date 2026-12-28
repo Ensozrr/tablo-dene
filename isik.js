@@ -55,6 +55,10 @@ function ortamHesapla(im, kose) {           // kose: ölçüsü verilen duvar (0
   const oynak = ortaDeger(duvar.filter(i => ince.pay[i] > .6).map(i => Math.abs(ince.k[1][i] - orta.k[1][i])), .6), desenli = yumusak(.03, .07, oynak);   // tuğla, desenli kâğıt: deseni tabloya basma
   const harita = [0, 1, 2].map(c => { const s = new Float32Array(N); for (let i = 0; i < N; i++) { const g = genis.k[c][i], m = g + (orta.k[c][i] - g) * yumusak(.15, .6, orta.pay[i]); s[i] = m + (ince.k[c][i] - m) * yumusak(.5, .95, ince.pay[i]) * (1 - desenli); } return s; });
 
+  // Desenli kâğıtta koyu desen gölge sayılmasın: genel seviye duvarın ortancasına göre, fotoğraftaki en açık tonu aşmadan yükseltilir
+  const ortanca = Math.max(.6, Math.min(1, ortaDeger(duvar.map(i => genis.k[1][i])))), yB = parlak(...beyaz), art = Math.max(1, Math.min(1 / ortanca * 1.1, Math.max(yB, p97 * 1.15) / yB));
+  for (let c = 0; c < 3; c++) beyaz[c] = Math.min(1, beyaz[c] * art);
+
   // Işığın yönü: duvarın aydınlık tarafı; belirgin değilse yukarıdan
   let s0 = 0, sx = 0, sy = 0, sz = 0, xx = 0, yy = 0, xy = 0, xz = 0, yz = 0;
   for (const i of duvar) { const X = (i % W) / W - .5, Z = ((i / W | 0) - H / 2) / W, v = genis.k[1][i]; s0++; sx += X; sy += Z; sz += v; xx += X * X; yy += Z * Z; xy += X * Z; xz += X * v; yz += Z * v; }
@@ -65,7 +69,7 @@ function ortamHesapla(im, kose) {           // kose: ölçüsü verilen duvar (0
 
   // Fotoğrafın kumlanması: düz duvarda komşu noktaların farkı
   const G = bx.getImageData(0, 0, W * 4, H * 4).data, f = []; for (let n = 0; n < duvar.length; n += 7) { const i = duvar[n]; if (w[i] < .8) continue; const q = ((i / W | 0) * 4 + 1) * W * 4 * 4 + ((i % W) * 4 + 1) * 4; f.push(Math.abs(G[q + 1] - G[q + 5])); }
-  return { W, H, harita, beyaz, yon, siyah: Math.min(.055, p1 * .5), kum: Math.min(7, ortaDeger(f, .5) * .85 * (1 - desenli)), duvar: ref, bilgi: { beyazDuvar, doygun, desenli, guc } };
+  return { W, H, harita, beyaz, yon, siyah: Math.min(.055, p1 * .5), kum: Math.min(7, ortaDeger(f, .5) * .85 * (1 - desenli)), duvar: ref, bilgi: { beyazDuvar, doygun, desenli, guc, ortanca, art, p97 } };
 }
 // Fotoğraf ya da duvar köşeleri değiştiyse yeniden ölçer; hazır olunca hazir() çağrılır
 function ortamAl(hazir) {
@@ -115,7 +119,7 @@ function isikla(el, t, a, U) {
     // Gölge: duvara değen ince koyu hat + ışığın tersine düşen yumuşak gölge + çevre kararması
     const renk = O.duvar.map(v => v * 255 * .16 | 0).join(), aydin = yumusak(.25, .8, ort), px = v => (v * d).toFixed(2) + 'px';
     golge.style.boxShadow = `${px(-lx * .12)} ${px(-ly * .12)} ${px(.22)} rgba(${renk},.5),${px(-lx * .55)} ${px(-ly * .55)} ${px(.7)} rgba(${renk},${(.2 + .16 * aydin).toFixed(2)}),${px(-lx * 1.25)} ${px(-ly * 1.25)} ${px(1.7)} rgba(${renk},${(.14 + .2 * aydin).toFixed(2)}),0 0 ${px(3.2)} rgba(${renk},.14)`;
-    on.style.setProperty('--sx', (-lx * 1.3).toFixed(2)); on.style.setProperty('--sy', (-ly * 1.3).toFixed(2));
+    on.style.setProperty('--cam', (.25 + .75 * ort).toFixed(2)); on.style.setProperty('--sx', (-lx * 1.3).toFixed(2)); on.style.setProperty('--sy', (-ly * 1.3).toFixed(2));
   };
   resimHazir(t.resim, im => {
     const b = tuval(c.width, c.height), q = b.getContext('2d'), cer = on.querySelector(':scope>canvas'), ic = on.querySelector('.ic'), p = k * U * kat;

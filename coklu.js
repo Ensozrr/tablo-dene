@@ -122,6 +122,28 @@ async function olcuOku(c, r, alt = 0) {     // alt 0: tablonun üstüne, 1: alt�
   return null;
 }
 
+// Çıkarılan resmin kenarında asıl duvardan ince, eğik bir şerit kalmışsa sınırı bulur (birim karede dört köşe ya da null).
+// Yalnızca eğik şerit kırpılır: posterin kendi çizdiği düz kenarlık resme paraleldir ve korunur.
+function seritBul(t) {
+  const N = 320, c = tuval(N, N), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(t, 0, 0, N, N);
+  const P = x.getImageData(0, 0, N, N).data, L = [], n = 48;
+  for (let kn = 0; kn < 4; kn++) {          // 0 üst, 1 sağ, 2 alt, 3 sol; s kenar boyunca, i içeri
+    const al = (s, i, r) => { const [X, Y] = kn === 0 ? [s, i] : kn === 1 ? [N - 1 - i, s] : kn === 2 ? [s, N - 1 - i] : [i, s]; return P[(Y * N + X) * 4 + r]; };
+    const G = Array.from({ length: n }, (_, k) => { const s = Math.round((.06 + .88 * k / (n - 1)) * (N - 1)), v = new Float32Array(60); for (let i = 3; i < 58; i++) { let t = 0; for (let r = 0; r < 3; r++) t += al(s, i + 2, r) - al(s, i - 2, r); v[i] = t; } return v; });
+    let en = null;
+    for (let a = 4; a < 25; a++) for (let b = 4; b < 25; b++) {
+      let ar = 0, ek = 0, top = 0; for (let k = 0; k < n; k++) { const i = Math.round(a + (b - a) * (.06 + .88 * k / (n - 1))); let v = G[k][i]; for (const j of [i - 1, i + 1]) if (Math.abs(G[k][j]) > Math.abs(v)) v = G[k][j]; if (v > 15) ar++; else if (v < -15) ek++; top += Math.min(90, Math.abs(v)); }
+      const o = Math.max(ar, ek) / n, puan = o + top / n / 600; if (o >= .7 && (!en || puan > en.puan)) en = { a, b, puan };
+    }
+    L.push(en);
+  }
+  const var_ = L.filter(Boolean); if (var_.length < 3 || !var_.some(l => Math.abs(l.a - l.b) >= 12)) return null;
+  const [u, g, a, l] = L.map(q => q ? [q.a / N, q.b / N] : [0, 0]);
+  const kes = (yat, dik) => { let X = 0, Y = 0; for (let i = 0; i < 6; i++) { Y = yat(X); X = dik(Y); } return [X, Y]; };   // yatay ve dikey sınırın kesişimi
+  const U = X => u[0] + (u[1] - u[0]) * X, A = X => 1 - a[0] - (a[1] - a[0]) * X, S_ = Y => l[0] + (l[1] - l[0]) * Y, G_ = Y => 1 - g[0] - (g[1] - g[0]) * Y;
+  return [kes(U, S_), kes(U, G_), kes(A, G_), kes(A, S_)];
+}
+
 /* ---------- Bulunan tabloları gösterme, düzeltme ve ekleme ---------- */
 let C = null;                               // {c, oge:[{dis, sec, en, boy, durum, resim, pay, renk}]}
 const dortKose = r => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
@@ -138,6 +160,11 @@ function ogeYap(c, dis, ic) {
   }
   if (o.pay && Math.min(...o.orta) > 205) { o.ic = dis; o.pay = 0; }   // beyaz kenar çerçeve değil, posterin kendi boşluğudur
   const kes = p => duzelt(c, p.map(q => [q[0] * c.width, q[1] * c.height])); let t = kes(o.ic); if (!t && !ic) { o.ic = dis; o.pay = 0; t = kes(dis); } if (!t) return null;
+  const sr = !ic && seritBul(t);
+  if (sr) {                                 // şeridi köşelere yansıtıp yeniden kes
+    const M = kareden(o.ic.map(q => [q[0] * c.width, q[1] * c.height])), yeni = sr.map(([u, v]) => { const w = M[6] * u + M[7] * v + 1; return [(M[0] * u + M[1] * v + M[2]) / w / c.width, (M[3] * u + M[4] * v + M[5]) / w / c.height]; }), y = kes(yeni);
+    if (y) { if (!o.pay) o.dis = dis = yeni; o.ic = yeni; t = y; }
+  }
   o.resim = t.toDataURL('image/jpeg', .9); o.oran = uz(dis, 1, 2) / uz(dis, 0, 1);
   o.kutu = [Math.min(...dis.map(q => q[0])), Math.min(...dis.map(q => q[1])), Math.max(...dis.map(q => q[0])), Math.max(...dis.map(q => q[1]))];
   return o;
@@ -204,7 +231,7 @@ function ogeKaydet() {                      // köşe ekranından dönüş
 // Yazan ölçü çerçeve dahil dış ölçüdür; çerçeve ayıklandıysa benzeri takılır ve toplam ölçü korunur
 function ogeOlcu(o) {
   const k = o.pay ? Math.max(.5, Math.min(Math.min(o.en, o.boy) / 5, Math.round(o.pay * o.en * 2) / 2)) : 0, en = Math.round((o.en - 2 * k) * 10) / 10, boy = Math.round((o.boy - 2 * k) * 10) / 10;
-  return { resim: o.resim, oran: boy / en, en, boy, cerceve: k ? (k < 1.5 ? 'ince' : 'duz') : 'yok', renk: o.renk, kalinlik: k || 3, derinlik: k ? Math.min(3, Math.max(2, k)) : 3 };
+  return { resim: o.resim, oran: boy / en, en, boy, cerceve: k ? (k < 1.5 ? 'ince' : 'duz') : 'yok', renk: o.renk, kalinlik: k || 3, derinlik: 2, ince: 1 };
 }
 /* Tek tablo: kendiliğinden çıkarılır ve doğrudan eklenir */
 let kaynak = null;                          // son eklenen tablonun asıl resmi, kırpmayı düzeltmek için

@@ -25,7 +25,7 @@
       for (let q = 1; q < kesit.length; q++) {
         const [i0, z0] = [kesit[q - 1][0] * k, kesit[q - 1][1] * d], [i1, z1] = [kesit[q][0] * k, kesit[q][1] * d];
         const L = Math.hypot(i1 - i0, z1 - z0), p = [nok(i0, z0, -1), nok(i0, z0, 1), nok(i1, z1, 1), nok(i1, z1, -1)];
-        const boyca = v => (v[0] * a[0] + v[1] * a[1]) / .3, y0 = yol / .12, y1 = (yol + L) / .12; yol += L;
+        const boyca = v => (v[0] * a[0] + v[1] * a[1]) / .3, y0 = yol / .15, y1 = (yol + L) / .15; yol += L;
         yuzEkle(m, p, [o[0] * (z1 - z0), o[1] * (z1 - z0), i1 - i0], p.map((v, n) => [boyca(v), n < 2 ? y0 : y1]));
       }
     }
@@ -95,7 +95,7 @@
         token inputs:wrapT = "${sar}"${ek}
       }`;
     if (o.doku) parca.push(oku('Uv', 'st'), doku('Doku', o.doku, 'Uv', 'sRGB', o.tekrar ? 'repeat' : 'clamp', '\n        float3 outputs:rgb' + (o.saydam ? '\n        float outputs:a' : '')));
-    if (o.normal) parca.push(oku('Uv1', 'st1'), doku('Kabartma', o.normal, 'Uv1', 'raw', 'repeat', '\n        float4 inputs:scale = (2, 2, 2, 1)\n        float4 inputs:bias = (-1, -1, -1, 0)\n        float3 outputs:rgb'));
+    if (o.normal) parca.push(oku('Uv1', o.normalUv || 'st1'), doku('Kabartma', o.normal, 'Uv1', 'raw', 'repeat', '\n        float4 inputs:scale = (2, 2, 2, 1)\n        float4 inputs:bias = (-1, -1, -1, 0)\n        float3 outputs:rgb'));
     return `
     def Material "${ad}"
     {
@@ -108,7 +108,9 @@
         normal3f inputs:normal.connect = <${yol}/Kabartma.outputs:rgb>` : ''}
         float inputs:roughness = ${f(o.puruz)}
         float inputs:metallic = ${f(o.metal || 0)}
-        float inputs:ior = ${f(o.ior || 1.5)}
+        float inputs:ior = ${f(o.ior || 1.5)}${o.cam ? `
+        float inputs:clearcoat = 1
+        float inputs:clearcoatRoughness = 0.02` : ''}
         token outputs:surface
       }${parca.join('')}
     }`;
@@ -132,7 +134,7 @@
     mesh.push(meshYaz('Golge' + no, g, 'GolgeMat' + no, cevir)); mat.push(malzeme('GolgeMat' + no, { renk: [0, 0, 0], doku: `golge${no}.png`, saydam: true, puruz: 1, ior: 1 }));
     if (c.kesit) {
       mesh.push(meshYaz('Cerceve' + no, cerceveMesh(w + k, h + k, kc, d, c.kesit), 'CerceveMat' + no, cevir));
-      mat.push(malzeme('CerceveMat' + no, { renk: c.renk, doku: t.dokular.ahsap && `ahsap-${t.renkAd}.jpg`, tekrar: true, puruz: c.puruz, metal: c.metal }));
+      mat.push(malzeme('CerceveMat' + no, { renk: c.renk, doku: t.dokular.ahsap && `ahsap-${t.renkAd}.jpg`, tekrar: true, normal: t.dokular.kabartma && `kabartma-${t.renkAd}.jpg`, normalUv: 'st', puruz: c.puruz, metal: c.metal }));
       if (ps) {
         mesh.push(meshYaz('Paspartu' + no, cerceveMesh(w + ps, h + ps, ps, d, [[0, .5], [.96, .5], [1, .44]]), 'PaspartuMat' + no, cevir));
         mat.push(malzeme('PaspartuMat' + no, { renk: [.87, .86, .82], puruz: .95 }));
@@ -141,7 +143,7 @@
       yuzEkle(y, [[-w, -h, z], [w, -h, z], [w, h, z], [-w, h, z]], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
       mesh.push(meshYaz('Resim' + no, c.yuzen ? kanvasMesh(w, h, d * .9) : y, 'ResimMat' + no, cevir));
     } else mesh.push(meshYaz('Resim' + no, kanvasMesh(w, h, d), 'ResimMat' + no, cevir));
-    mat.push(malzeme('ResimMat' + no, { doku: `resim${no}.jpg`, normal: 'kumas.jpg', puruz: .8 }));
+    mat.push(malzeme('ResimMat' + no, { doku: `resim${no}.jpg`, normal: (!c.kesit || c.yuzen) && 'kumas.jpg', puruz: t.cam ? .05 : c.kesit && !c.yuzen ? .6 : .8, cam: t.cam }));
     });
     return `#usda 1.0
 (
@@ -215,6 +217,7 @@ ${mesh.join('\n')}
     const d = new Map([['model.usda', new TextEncoder().encode(usdaYaz(liste, yontem))], ['textures/kumas.jpg', bayt(liste[0].dokular.kumas)]]);
     liste.forEach((t, no) => {
       d.set(`textures/resim${no}.jpg`, bayt(t.dokular.resim)); d.set(`textures/golge${no}.png`, bayt(t.dokular.golge));
+      if (t.dokular.kabartma) d.set(`textures/kabartma-${t.renkAd}.jpg`, bayt(t.dokular.kabartma));
       if (t.dokular.ahsap) d.set(`textures/ahsap-${t.renkAd}.jpg`, bayt(t.dokular.ahsap));
     });
     return zip([...d]);
