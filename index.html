@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Tablo Dene</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e6e9e8">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tablo Dene">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="icon" href="ikon-180.png">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+
+<section id="liste" class="ekran">
+  <header><h1>Tablolar</h1><button class="duz" data-git="duvar">Duvar fotoğrafı</button></header>
+  <main>
+    <div id="bos" hidden>
+      <h2>Henüz tablo yok</h2>
+      <p>Beğendiğin tablonun ekran görüntüsünü al ya da mağazada fotoğrafını çek. Sonra buradan ekle, ölçüsünü yaz ve duvarında gör.</p>
+    </div>
+    <div id="izgara"></div>
+  </main>
+  <footer><label class="ana">Tablo ekle<input type="file" accept="image/*" id="dosyaTablo"></label></footer>
+</section>
+
+<section id="kirp" class="ekran" hidden>
+  <header><button class="duz" data-git="liste">Vazgeç</button><h1>Köşeleri ayarla</h1></header>
+  <p class="ipucu">Dört yuvarlağı tablonun köşelerine sürükle. Eğik çekilmiş fotoğraf düzeltilir.</p>
+  <div id="kirpAlan" class="alan"><img id="kirpImg" alt="Seçilen fotoğraf"><svg id="kirpSvg"><polygon></polygon></svg></div>
+  <footer><button class="ana" id="kirpTamam">Devam</button></footer>
+</section>
+
+<section id="detay" class="ekran" hidden>
+  <header><button class="duz" data-git="liste">Geri</button><h1 id="detayAd"></h1><button class="duz sil" id="sil">Sil</button></header>
+  <main>
+    <div id="onizleme"></div>
+    <label class="satir">Ad<input id="ad" maxlength="40" autocomplete="off"></label>
+    <div class="ikili">
+      <label class="satir">En (cm)<input id="en" inputmode="decimal" autocomplete="off"></label>
+      <label class="satir">Boy (cm)<input id="boy" inputmode="decimal" autocomplete="off"></label>
+    </div>
+    <p id="olcuUyari" class="uyari" hidden></p>
+    <fieldset><legend>Çerçeve</legend><div id="cerceveler"></div></fieldset>
+    <label class="satir" id="kalinSatir">Çerçeve kalınlığı: <span id="kalinYazi"></span><input type="range" id="kalin" min="0.5" max="10" step="0.5"></label>
+    <details>
+      <summary>Tablo duvarda yanlış mı durdu?</summary>
+      <label class="onay"><input type="checkbox" id="yedek"> Diğer yerleştirme yöntemini kullan</label>
+      <p>AR ekranı hiç açılmıyorsa dosyayı paylaşıp Dosyalar'a kaydet ve oradan aç.</p>
+      <button class="ikinci" id="paylas">AR dosyasını paylaş</button>
+    </details>
+  </main>
+  <footer>
+    <button class="ikinci" id="fotodaDene">Fotoğrafta dene</button>
+    <button class="ana" id="ar">Duvarımda gör</button>
+  </footer>
+</section>
+
+<section id="duvar" class="ekran" hidden>
+  <header><button class="duz" data-git="liste">Geri</button><h1>Duvar fotoğrafı</h1><label class="duz">Fotoğraf seç<input type="file" accept="image/*" id="dosyaDuvar"></label></header>
+  <div id="sahne" class="alan"><div id="duvarBos">Duvarının fotoğrafını karşıdan çek ya da galeriden seç</div><img id="duvarImg" alt="Duvar" hidden><div id="asili"></div><svg id="olcuSvg"><line></line></svg></div>
+  <div id="olcuPanel" hidden>
+    <p>İki yuvarlağı boyunu bildiğin bir şeyin uçlarına koy (kapı eni, koltuk, A4 kâğıdın uzun kenarı 29,7 cm).</p>
+    <div class="ikili"><label class="satir">Gerçek uzunluk (cm)<input id="olcuCm" inputmode="decimal"></label><button class="ana" id="olcuTamam">Uygula</button></div>
+  </div>
+  <div id="araclar">
+    <button class="ikinci" id="olcuAc">Ölçü ayarla</button>
+    <button class="ikinci" id="yanina">Yanına ekle</button>
+    <button class="ikinci" id="kaldir">Kaldır</button>
+  </div>
+  <label class="satir" id="aciSatir">Bakış açısı<input type="range" id="aci" min="-50" max="50" value="0"></label>
+  <p id="duvarNot"></p>
+  <div id="serit"></div>
+</section>
+
+<div id="bildirim" role="status" hidden></div>
+<script src="usdz.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
