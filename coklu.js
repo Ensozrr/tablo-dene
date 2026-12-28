@@ -178,7 +178,7 @@ function ogeYap(c, dis, ic) {
     const M = kareden(o.ic.map(q => [q[0] * c.width, q[1] * c.height])), yeni = sr.map(([u, v]) => { const w = M[6] * u + M[7] * v + 1; return [(M[0] * u + M[1] * v + M[2]) / w / c.width, (M[3] * u + M[4] * v + M[5]) / w / c.height]; }), y = kes(yeni);
     if (!y) break; if (!o.pay) o.dis = dis = yeni; o.ic = yeni; t = y;
   }
-  o.resim = netlestir(t).toDataURL('image/jpeg', .94); o.oran = uz(dis, 1, 2) / uz(dis, 0, 1);
+  o.ham = t.width; o.resim = netlestir(t).toDataURL('image/jpeg', .94); o.oran = uz(dis, 1, 2) / uz(dis, 0, 1);
   o.kutu = [Math.min(...dis.map(q => q[0])), Math.min(...dis.map(q => q[1])), Math.max(...dis.map(q => q[0])), Math.max(...dis.map(q => q[1]))];
   return o;
 }
@@ -244,7 +244,7 @@ function ogeKaydet() {                      // köşe ekranından dönüş
 // Yazan ölçü çerçeve dahil dış ölçüdür; çerçeve ayıklandıysa benzeri takılır ve toplam ölçü korunur
 function ogeOlcu(o) {
   const k = o.pay ? Math.max(.5, Math.min(Math.min(o.en, o.boy) / 5, Math.round(o.pay * o.en * 2) / 2)) : 0, en = Math.round((o.en - 2 * k) * 10) / 10, boy = Math.round((o.boy - 2 * k) * 10) / 10;
-  return { resim: o.resim, oran: boy / en, en, boy, cerceve: k ? (k < 1.5 ? 'ince' : 'duz') : 'yok', renk: o.renk, kalinlik: k || 3, derinlik: 2, ince: 1 };
+  return { resim: o.resim, ham: o.ham, asil: null, oran: boy / en, en, boy, cerceve: k ? (k < 1.5 ? 'ince' : 'duz') : 'yok', renk: o.renk, kalinlik: k || 3, derinlik: 2, ince: 1 };
 }
 /* Tek tablo: kendiliğinden çıkarılır ve doğrudan eklenir */
 let kaynak = null;                          // son eklenen tablonun asıl resmi, kırpmayı düzeltmek için

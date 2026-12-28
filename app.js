@@ -389,7 +389,7 @@ function detayAc(t) {
   $('sil').hidden = !!t.hazir; $('olcuUyari').hidden = true; $('ar').disabled = false;
   document.querySelector('#detay main').scrollTop = 0;
   $('kirpDuzelt').hidden = kaynak?.id !== t.id;
-  $('cerceveler').scrollLeft = 0; cerceveSecenek(); detayCiz();
+  $('cerceveler').scrollLeft = 0; cerceveSecenek(); keskinCiz(); detayCiz();
 }
 function detayCiz() {
   const t = acik, k = $('onizleme');
